@@ -3586,6 +3586,21 @@ export type Database = {
         }
         Relationships: []
       }
+      guardado_sin_hacer: {
+        Row: {
+          desde: string | null
+          donde: string | null
+          expiry_date: string | null
+          lot: string | null
+          matricula: string | null
+          producto: string | null
+          qty_base: number | null
+          razon: string | null
+          sku: string | null
+          task_id: string | null
+        }
+        Relationships: []
+      }
       inbound_detail: {
         Row: {
           base_code: string | null
