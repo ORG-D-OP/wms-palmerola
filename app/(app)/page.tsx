@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { requireUser } from '@/lib/auth/session'
+import { can } from '@/lib/auth/roles'
 import { atajos, navMovil } from '@/components/app-shell/nav-items'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { Ocupacion as Estados, Segmentos } from '@/components/warehouse-canvas'
@@ -7,6 +8,7 @@ import type { Pilas } from '@/lib/warehouse/plano'
 import { Icon } from '@/components/ui/icon'
 import { Ocupacion } from './ocupacion'
 import { Trabajo, type Trabajo as EstadoTrabajo } from './trabajo'
+import { Varados, type Varado } from './varados'
 
 /**
  * La planta entera cabe en una fila. Pedirla por la vista `posicion_estado` no servía: son
@@ -69,6 +71,32 @@ async function getDatos() {
   }
 }
 
+/**
+ * Los pallets que el jefe dejó en un andén por falta de hueco.
+ *
+ * Sólo se piden si quien mira puede hacer algo con ellos: es la lista de lo que hay que ir a
+ * colocar, y mover inventario que no cuenta nadie es del que reparte el trabajo.
+ */
+async function getVarados(): Promise<Varado[]> {
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase
+    .from('guardado_sin_hacer')
+    .select('matricula, sku, producto, lot, expiry_date, donde, qty_base, razon, desde')
+    .order('desde', { ascending: true })
+
+  return (data ?? []).map((v) => ({
+    matricula: v.matricula ?? '—',
+    sku: v.sku ?? '—',
+    producto: v.producto ?? '—',
+    lote: v.lot,
+    vence: v.expiry_date,
+    donde: v.donde ?? '—',
+    unidades: Number(v.qty_base ?? 0),
+    razon: v.razon,
+    desde: v.desde,
+  }))
+}
+
 /** Si está disponible o no. Es lo primero de la pantalla porque sin eso no le cae trabajo. */
 async function getTrabajo(profileId: string): Promise<EstadoTrabajo | null> {
   const supabase = await createSupabaseServerClient()
@@ -88,8 +116,11 @@ async function getTrabajo(profileId: string): Promise<EstadoTrabajo | null> {
 
 export default async function DashboardPage() {
   const user = await requireUser()
-  const [{ ocupacion, segmentos, pilas, totales, areas, productos, tareas }, trabajo] =
-    await Promise.all([getDatos(), getTrabajo(user.id)])
+  // `tareas:reasignar` y no un permiso nuevo: el que puede cerrar un guardado sin hacerlo es
+  // el mismo que tiene que acordarse del pallet que dejó ahí.
+  const reparte = can(user.roles, 'tareas:reasignar')
+  const [{ ocupacion, segmentos, pilas, totales, areas, productos, tareas }, trabajo, varados] =
+    await Promise.all([getDatos(), getTrabajo(user.id), reparte ? getVarados() : []])
   const libres = totales.total - totales.ocupadas
   const pct = totales.total > 0 ? Math.round((totales.ocupadas / totales.total) * 100) : 0
 
@@ -121,7 +152,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_1fr] xl:items-start">
+      <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_auto_1fr] xl:items-start">
         <div className="contents xl:col-start-2 xl:row-start-1 xl:block">
           {/* Al montacarguista no se le puede entrar sin máquina: hay que saber si va de piso
               o de rack, porque son tareas distintas. Ese escoge en Disponibilidad. */}
@@ -166,7 +197,7 @@ export default async function DashboardPage() {
           ))}
         </dl>
 
-        <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-4 xl:block">
+        <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-5 xl:block">
           {/*
             El 3D es sólo mirar, así que lo ve cualquiera que entre al tablero. Estaba colgado
             de `kpi:ver`, que es el permiso de los indicadores: auxiliares, montacarguistas y
@@ -175,8 +206,12 @@ export default async function DashboardPage() {
           <Ocupacion estados={ocupacion} segmentos={segmentos} pilas={pilas} permite3D />
         </div>
 
+        <div className="contents xl:col-start-2 xl:row-start-3 xl:block">
+          <Varados varados={varados} />
+        </div>
+
         {areas.length > 0 ? (
-          <section className="flex flex-col gap-2 xl:col-start-2 xl:row-start-3 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
+          <section className="flex flex-col gap-2 xl:col-start-2 xl:row-start-4 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
             <h2 className="text-lg">Por área</h2>
             <ul className="flex flex-col divide-y divide-borde">
               {areas.map((a) => {

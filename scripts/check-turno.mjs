@@ -1213,4 +1213,80 @@ await como(qAux)
 const qSeLaLleva = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
 check(qSeLaLleva.id === vueltaTarea, 'se la lleva el companero, que es para lo que se devolvio')
 
+// -----------------------------------------------------------------------------------------
+// La tarea que dos devolvieron no la tomaba nadie (0126)
+// -----------------------------------------------------------------------------------------
+//
+// El «nadie a quien la cola se la daria» de la 0124 le preguntaba al candidato todo menos lo
+// que la 0123 pregunta primero: si el tambien la devolvio. Con dos devoluciones, cada uno se
+// la guardaba al otro y la tarea se quedaba en la cola para siempre.
+
+// `qAux` la trae en la mano desde el paso anterior, y el jefe se la quita tambien: ahora la
+// devolvieron los dos, `aPie` y `qAux`, que son los dos que quedan en ese anden.
+await db.query(`update task set status = 'IN_PROGRESS', started_at = now() where id = $1`, [
+  vueltaTarea,
+])
+await como(jefe)
+await one(`select devolver_tarea($1, 'tampoco estaba el pallet')`, [vueltaTarea])
+
+const dosActas = await one(
+  `select count(*)::int as cuantas from tarea_devuelta where task_id = $1`,
+  [vueltaTarea],
+)
+check(dosActas.cuantas === 2, 'la tarea lleva dos devoluciones, y de dos personas distintas')
+
+// Primero el control, con un tercero que no la ha devuelto: la retencion sigue en pie, que es
+// lo que no se puede romper al arreglar lo otro.
+const { id: qTercero } = await one(
+  `insert into auth.users (email) values ('tercero-anden@ejemplo.test') returning id`,
+)
+await db.query(
+  `update profile set is_active = true, approved_at = now(), role = 'auxiliar'
+   where id = '${qTercero}'`,
+)
+await como(qTercero)
+await one(`select iniciar_turno()`)
+await enElAndenOtro(qTercero)
+
+await como(aPie)
+const conTercero = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
+check(
+  conTercero.id !== vueltaTarea,
+  'mientras haya alguien que no la ha devuelto, a los dos que la devolvieron no les vuelve',
+)
+
+// Y la cola lo dice, que es lo que le faltaba a la pantalla: sin esto el unico mensaje que le
+// quedaba era «queda trabajo, pero no en tu anden; cambiate de anden», y las dos mitades son
+// falsas —esta en su anden, y si se cambia la pierde de verdad.
+const banderaSuya = await one(`select devuelta_por_mi from task_queue where id = $1`, [
+  vueltaTarea,
+])
+check(banderaSuya.devuelta_por_mi === true, 'la cola dice que esa es la tarea que devolvio')
+
+await como(qTercero)
+const banderaAjena = await one(`select devuelta_por_mi from task_queue where id = $1`, [
+  vueltaTarea,
+])
+check(banderaAjena.devuelta_por_mi === false, 'y al que no la devolvio le dice que no es suya')
+
+// Y si la cola le dio otra cosa, se cierra: lo que trae en la mano va antes que nada y la
+// comprobacion de abajo no probaria lo que dice.
+await db.query(
+  `update task set status = 'DONE', completed_at = now()
+   where assigned_to = $1 and status in ('ASSIGNED', 'IN_PROGRESS') and id <> $2`,
+  [aPie, vueltaTarea],
+)
+
+// Ahora el tercero se va. Los dos que quedan son los dos que la devolvieron, asi que no queda
+// nadie a quien la cola se la daria: le vuelve a caer a uno, en vez de no caerle a ninguno.
+await db.query(`update shift_assignment set ended_at = now()
+  where profile_id = '${qTercero}' and ended_at is null`)
+
+await como(aPie)
+const noSeCongela = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
+check(
+  noSeCongela.id === vueltaTarea,
+  'pero si los dos que quedan la devolvieron, no queda nadie y la tarea no se congela',
+)
+
 await db.close()

@@ -3586,6 +3586,21 @@ export type Database = {
         }
         Relationships: []
       }
+      guardado_sin_hacer: {
+        Row: {
+          desde: string | null
+          donde: string | null
+          expiry_date: string | null
+          lot: string | null
+          matricula: string | null
+          producto: string | null
+          qty_base: number | null
+          razon: string | null
+          sku: string | null
+          task_id: string | null
+        }
+        Relationships: []
+      }
       inbound_detail: {
         Row: {
           base_code: string | null
@@ -4262,6 +4277,7 @@ export type Database = {
           created_at: string | null
           de_mi_equipo: boolean | null
           de_mi_flujo: boolean | null
+          devuelta_por_mi: boolean | null
           flow: string | null
           from_location_id: string | null
           id: string | null
@@ -4278,6 +4294,7 @@ export type Database = {
           created_at?: string | null
           de_mi_equipo?: never
           de_mi_flujo?: never
+          devuelta_por_mi?: never
           flow?: string | null
           from_location_id?: string | null
           id?: string | null
@@ -4294,6 +4311,7 @@ export type Database = {
           created_at?: string | null
           de_mi_equipo?: never
           de_mi_flujo?: never
+          devuelta_por_mi?: never
           flow?: string | null
           from_location_id?: string | null
           id?: string | null
