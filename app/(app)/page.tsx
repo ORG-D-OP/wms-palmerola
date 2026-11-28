@@ -152,7 +152,25 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_auto_1fr] xl:items-start">
+      {/*
+        A lo ancho y arriba, fuera de la rejilla de dos columnas. Las otras dos colocaciones se
+        probaron en pantalla y las dos tenían un defecto que no se arregla moviendo clases:
+
+        En el carril derecho se veía sin bajar, pero el lienzo del plano tiene alto de ventana y
+        la rejilla es `items-start`, así que no se estira: la columna derecha acababa más abajo
+        que el plano y quedaban 246 px en blanco bajo el mapa en una pantalla de 900 de alto.
+
+        Debajo del plano se arreglaba el hueco, pero el panel nacía en el píxel 1044: en una
+        pantalla de 1080 hay que bajar 250 px para verlo. Un aviso que no se ve no es un aviso, y
+        esto es lo único del tablero que pide ir a hacer algo.
+
+        Arriba y a lo ancho no toca ninguna de las dos columnas, así que no descuadra nada, y es
+        lo primero que ve quien reparte. Sólo se pinta cuando hay algo, y sólo a quien puede
+        resolverlo, así que no le quita sitio a nadie el resto del tiempo.
+      */}
+      <Varados varados={varados} />
+
+      <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_1fr] xl:items-start">
         <div className="contents xl:col-start-2 xl:row-start-1 xl:block">
           {/* Al montacarguista no se le puede entrar sin máquina: hay que saber si va de piso
               o de rack, porque son tareas distintas. Ese escoge en Disponibilidad. */}
@@ -197,7 +215,7 @@ export default async function DashboardPage() {
           ))}
         </dl>
 
-        <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-5 xl:block">
+        <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-4 xl:block">
           {/*
             El 3D es sólo mirar, así que lo ve cualquiera que entre al tablero. Estaba colgado
             de `kpi:ver`, que es el permiso de los indicadores: auxiliares, montacarguistas y
@@ -206,12 +224,8 @@ export default async function DashboardPage() {
           <Ocupacion estados={ocupacion} segmentos={segmentos} pilas={pilas} permite3D />
         </div>
 
-        <div className="contents xl:col-start-2 xl:row-start-3 xl:block">
-          <Varados varados={varados} />
-        </div>
-
         {areas.length > 0 ? (
-          <section className="flex flex-col gap-2 xl:col-start-2 xl:row-start-4 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
+          <section className="flex flex-col gap-2 xl:col-start-2 xl:row-start-3 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
             <h2 className="text-lg">Por área</h2>
             <ul className="flex flex-col divide-y divide-borde">
               {areas.map((a) => {

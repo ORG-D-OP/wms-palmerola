@@ -31,7 +31,7 @@ export function Varados({ varados }: { varados: Varado[] }) {
   if (varados.length === 0) return null
 
   return (
-    <section className="flex flex-col gap-2 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
+    <section className="flex flex-col gap-2 md:mx-8 md:mt-6 md:rounded-2xl md:border md:border-borde md:p-5">
       <h2 className="flex items-center gap-2 text-lg">
         <Icon name="pallet" className="!text-[20px] text-celeste" />
         Pallets sin guardar
@@ -45,27 +45,28 @@ export function Varados({ varados }: { varados: Varado[] }) {
         está ahí no lo cuenta el surtido ni la ocupación: hay que llevarlo a un hueco.
       </p>
 
+      {/* En una línea y envolviendo, como la lista del cuadro del mapa: ahora el panel va a lo
+          ancho de la página y cuatro renglones por pallet dejarían medio metro de blanco. */}
       <ul className="flex flex-col divide-y divide-borde">
         {varados.map((v) => (
-          <li key={`${v.matricula}-${v.lote ?? ''}`} className="flex flex-col gap-0.5 py-3">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="min-w-0 truncate font-mono text-sm">{v.matricula}</span>
-              <span className="shrink-0 text-sm tabular-nums text-azul/70">
-                {nombrePosicion(v.donde)}
-              </span>
-            </div>
-            <span className="text-sm text-azul/70">
+          <li
+            key={`${v.matricula}-${v.lote ?? ''}`}
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5 text-sm"
+          >
+            <span className="font-mono">{v.matricula}</span>
+            <span>{nombrePosicion(v.donde)}</span>
+            <span className="text-azul/70">
               {v.sku} · {v.producto}
             </span>
-            <span className="text-xs text-azul/50">
-              {v.unidades.toLocaleString('es-HN')} unidades
+            <span className="text-azul/60">
+              {plural(v.unidades, 'unidad', 'unidades')}
               {v.lote ? ` · lote ${v.lote}` : ''}
               {v.vence ? ` · vence ${fecha(v.vence)}` : ''}
             </span>
             {v.razon ? (
-              <span className="text-xs text-azul/60">
+              <span className="text-azul/60">
                 {v.razon}
-                {v.desde ? ` · ${fecha(v.desde)}` : ''}
+                {v.desde ? ` · desde ${fecha(v.desde)}` : ''}
               </span>
             ) : null}
           </li>
