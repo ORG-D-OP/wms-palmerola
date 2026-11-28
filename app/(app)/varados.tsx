@@ -31,7 +31,7 @@ export function Varados({ varados }: { varados: Varado[] }) {
   if (varados.length === 0) return null
 
   return (
-    <section className="flex flex-col gap-2 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
+    <section className="flex flex-col gap-2 xl:col-start-1 xl:row-start-4 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
       <h2 className="flex items-center gap-2 text-lg">
         <Icon name="pallet" className="!text-[20px] text-celeste" />
         Pallets sin guardar

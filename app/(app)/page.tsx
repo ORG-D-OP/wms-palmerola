@@ -152,7 +152,7 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_auto_1fr] xl:items-start">
+      <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_1fr] xl:items-start">
         <div className="contents xl:col-start-2 xl:row-start-1 xl:block">
           {/* Al montacarguista no se le puede entrar sin máquina: hay que saber si va de piso
               o de rack, porque son tareas distintas. Ese escoge en Disponibilidad. */}
@@ -197,7 +197,26 @@ export default async function DashboardPage() {
           ))}
         </dl>
 
-        <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-5 xl:block">
+        {/*
+          Va en la columna ancha y debajo del plano, no en el carril de la derecha. Dos razones.
+          La de maqueta: el plano tiene alto de ventana y la rejilla es `items-start`, así que no
+          se estira; metiendo el panel a la derecha, esa columna acaba más abajo que el plano y en
+          una pantalla de 900 de alto quedan 246 px en blanco bajo el mapa. Y la de fondo: esto es
+          una lista de pallets con el motivo escrito al lado, que se lee mejor en 1252 px que en
+          un carril de 336.
+
+          Sin envoltorio y con el propio componente devolviendo `null` cuando no hay nada: un
+          `div` vacío sigue siendo hijo de la rejilla y el `gap` se cuenta igual, que es lo que
+          dejaba 48 px entre los contadores y «Por área» a todo el que no reparte trabajo. Y la
+          fila 4 es implícita a propósito —la plantilla declara tres—, así que sin panel no existe
+          y no añade ni un píxel.
+
+          En el teléfono todo es `contents`, así que aquí manda el orden del DOM: sale detrás de
+          los contadores, antes del plano, que es donde lo quiere ver quien reparte.
+        */}
+        <Varados varados={varados} />
+
+        <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-4 xl:block">
           {/*
             El 3D es sólo mirar, así que lo ve cualquiera que entre al tablero. Estaba colgado
             de `kpi:ver`, que es el permiso de los indicadores: auxiliares, montacarguistas y
@@ -206,12 +225,8 @@ export default async function DashboardPage() {
           <Ocupacion estados={ocupacion} segmentos={segmentos} pilas={pilas} permite3D />
         </div>
 
-        <div className="contents xl:col-start-2 xl:row-start-3 xl:block">
-          <Varados varados={varados} />
-        </div>
-
         {areas.length > 0 ? (
-          <section className="flex flex-col gap-2 xl:col-start-2 xl:row-start-4 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
+          <section className="flex flex-col gap-2 xl:col-start-2 xl:row-start-3 xl:rounded-2xl xl:border xl:border-borde xl:p-5">
             <h2 className="text-lg">Por área</h2>
             <ul className="flex flex-col divide-y divide-borde">
               {areas.map((a) => {
