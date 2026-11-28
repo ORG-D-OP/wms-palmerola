@@ -79,6 +79,13 @@ export type Database = {
             foreignKeyName: "allocation_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "guardado_sin_hacer"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "allocation_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "kpi_tarea"
             referencedColumns: ["id"]
           },
@@ -750,6 +757,13 @@ export type Database = {
             foreignKeyName: "inbound_pallet_received_lpn_id_fkey"
             columns: ["received_lpn_id"]
             isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
+          {
+            foreignKeyName: "inbound_pallet_received_lpn_id_fkey"
+            columns: ["received_lpn_id"]
+            isOneToOne: false
             referencedRelation: "inventario"
             referencedColumns: ["lpn_id"]
           },
@@ -889,6 +903,13 @@ export type Database = {
             columns: ["reserved_by_task_id"]
             isOneToOne: false
             referencedRelation: "conteos_pendientes"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "location_reserved_by_task_id_fkey"
+            columns: ["reserved_by_task_id"]
+            isOneToOne: false
+            referencedRelation: "guardado_sin_hacer"
             referencedColumns: ["task_id"]
           },
           {
@@ -1147,6 +1168,13 @@ export type Database = {
           status?: Database["public"]["Enums"]["lpn_status"]
         }
         Relationships: [
+          {
+            foreignKeyName: "lpn_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
           {
             foreignKeyName: "lpn_parent_id_fkey"
             columns: ["parent_id"]
@@ -1505,6 +1533,20 @@ export type Database = {
           zpl?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "print_job_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
+          {
+            foreignKeyName: "print_job_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
+            referencedRelation: "inventario"
+            referencedColumns: ["lpn_id"]
+          },
           {
             foreignKeyName: "print_job_lpn_id_fkey"
             columns: ["lpn_id"]
@@ -2511,6 +2553,13 @@ export type Database = {
             foreignKeyName: "stock_lpn_id_fkey"
             columns: ["lpn_id"]
             isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
+          {
+            foreignKeyName: "stock_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
             referencedRelation: "inventario"
             referencedColumns: ["lpn_id"]
           },
@@ -2651,6 +2700,13 @@ export type Database = {
             foreignKeyName: "stock_count_lpn_id_fkey"
             columns: ["lpn_id"]
             isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
+          {
+            foreignKeyName: "stock_count_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
             referencedRelation: "inventario"
             referencedColumns: ["lpn_id"]
           },
@@ -2701,6 +2757,13 @@ export type Database = {
             columns: ["task_id"]
             isOneToOne: false
             referencedRelation: "conteos_pendientes"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "stock_count_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "guardado_sin_hacer"
             referencedColumns: ["task_id"]
           },
           {
@@ -2871,6 +2934,13 @@ export type Database = {
             foreignKeyName: "stock_movement_lpn_id_fkey"
             columns: ["lpn_id"]
             isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
+          {
+            foreignKeyName: "stock_movement_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
             referencedRelation: "inventario"
             referencedColumns: ["lpn_id"]
           },
@@ -3035,6 +3105,13 @@ export type Database = {
             foreignKeyName: "tarea_devuelta_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "guardado_sin_hacer"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "tarea_devuelta_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "kpi_tarea"
             referencedColumns: ["id"]
           },
@@ -3190,6 +3267,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "retornables"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
           },
           {
             foreignKeyName: "task_lpn_id_fkey"
@@ -3645,6 +3729,13 @@ export type Database = {
             foreignKeyName: "inbound_pallet_received_lpn_id_fkey"
             columns: ["received_lpn_id"]
             isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
+          },
+          {
+            foreignKeyName: "inbound_pallet_received_lpn_id_fkey"
+            columns: ["received_lpn_id"]
+            isOneToOne: false
             referencedRelation: "inventario"
             referencedColumns: ["lpn_id"]
           },
@@ -4088,6 +4179,13 @@ export type Database = {
             foreignKeyName: "stock_count_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "guardado_sin_hacer"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "stock_count_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "kpi_tarea"
             referencedColumns: ["id"]
           },
@@ -4226,6 +4324,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "retornables"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_lpn_id_fkey"
+            columns: ["lpn_id"]
+            isOneToOne: false
+            referencedRelation: "etiqueta_de_pallet"
+            referencedColumns: ["lpn_id"]
           },
           {
             foreignKeyName: "stock_lpn_id_fkey"
