@@ -25,7 +25,7 @@ export async function porQueNoHayNada(
 ): Promise<string> {
   const { data } = await supabase
     .from('task_queue')
-    .select('al_alcance, de_mi_flujo, de_mi_equipo')
+    .select('al_alcance, de_mi_flujo, de_mi_equipo, devuelta_por_mi')
     .eq('type', tipo)
 
   const cola = data ?? []
@@ -48,6 +48,17 @@ export async function porQueNoHayNada(
   const deMiEquipo = alAlcance.filter((t) => t.de_mi_equipo)
   if (deMiEquipo.length === 0) {
     return `Lo que queda por ${oficio} es de piso, y andas con el montacargas de rack. Si te toca el piso, cámbiate de máquina en Disponibilidad.`
+  }
+
+  /*
+    Antes del andén, la otra razón por la que la cola calla: lo que queda es la tarea que le
+    quitaron. La cola se la guarda para otro a propósito —quien la devolvió es quien no la
+    pudo hacer—, pero decirle «no en tu andén» es mentirle dos veces: está en su andén, y si
+    se cambia de andén la pierde de verdad.
+  */
+  const ajenas = deMiEquipo.filter((t) => !t.devuelta_por_mi)
+  if (ajenas.length === 0) {
+    return `Lo que queda por ${oficio} es la tarea que te quitaron, y la cola se la está guardando para otro. Si nadie más puede hacerla, te vuelve a caer.`
   }
 
   /*
