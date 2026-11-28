@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { requirePermission } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/errors'
 import { desglose } from '@/lib/cajas'
+import { palabra } from '@/lib/plural'
 import { etiquetaDePallet } from '@/lib/etiqueta/zpl'
 
 type Fail = { ok: false; error: string }
@@ -69,7 +70,8 @@ export async function imprimirPrueba(): Promise<{ ok: true; trabajo: Trabajo } |
     matricula: 'WMS-PRUEBA',
     sku: '—',
     producto: 'Etiqueta de prueba del WMS',
-    cajas: 0,
+    cantidad: 0,
+    unidad: 'cajas',
     lote: null,
     vence: null,
     origen: 'Prueba de impresora',
@@ -112,13 +114,26 @@ export async function imprimirEtiquetaDePallet(
   if (error) return fallo(error)
   if (!data) return { ok: false, error: `No hay ningún pallet con saldo con la matrícula ${parsed.data}.` }
 
-  const { cajas } = desglose(Number(data.qty_base ?? 0), Number(data.por_caja ?? 1))
+  /*
+    El número grande de la etiqueta. En cajas, que es como cuenta la bodega, **si se sabe
+    cuántas unidades lleva la caja**. Si el producto no tiene unidad de recibo en datos
+    maestros, `por_caja` viene nulo, y el `?? 1` que había antes convertía las unidades en
+    cajas sin convertir nada: una etiqueta de 480 unidades decía «480 cajas». Cuando no se
+    sabe, se dicen unidades, que es lo que de verdad hay.
+  */
+  const unidades = Number(data.qty_base ?? 0)
+  const porCaja = Number(data.por_caja ?? 0)
+  const enCajas = porCaja > 0
+  const cantidad = enCajas ? desglose(unidades, porCaja).cajas : unidades
 
   const zpl = etiquetaDePallet({
     matricula: data.matricula ?? parsed.data,
     sku: data.sku ?? '—',
     producto: data.producto ?? '—',
-    cajas,
+    cantidad,
+    unidad: enCajas
+      ? palabra(cantidad, 'caja', 'cajas')
+      : palabra(cantidad, 'unidad', 'unidades'),
     lote: data.lot,
     vence: data.expiry_date,
     origen: `Pallet ${data.matricula ?? parsed.data}`,
@@ -135,21 +150,30 @@ export async function imprimirEtiquetaDePallet(
  * que el navegador la mandó sin quejarse, no que el papel haya salido: la impresora no contesta
  * por esa vía. Quien de verdad lo confirma es quien la ve salir, y para eso está el reintento.
  */
+const Entrega = z.object({
+  id: z.number().int().positive(),
+  /** Lo escribe el navegador, así que viene del cliente como cualquier otra cosa. */
+  error: z.string().trim().min(1).max(300).nullable(),
+})
+
 export async function marcarEntrega(
   id: number,
   error: string | null,
 ): Promise<{ ok: true } | Fail> {
   await requirePermission('etiquetas:imprimir')
 
+  const parsed = Entrega.safeParse({ id, error })
+  if (!parsed.success) return { ok: false, error: 'No se pudo anotar cómo fue la entrega.' }
+
   const supabase = await createSupabaseServerClient()
   const { error: fail } = await supabase
     .from('print_job')
     .update(
-      error
-        ? { status: 'fallida' as const, error }
+      parsed.data.error
+        ? { status: 'fallida' as const, error: parsed.data.error }
         : { status: 'impresa' as const, error: null, printed_at: new Date().toISOString() },
     )
-    .eq('id', id)
+    .eq('id', parsed.data.id)
 
   if (fail) return fallo(fail)
 
