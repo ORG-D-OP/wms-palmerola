@@ -412,4 +412,48 @@ check(yaCerrada?.includes('ya está cancelada'), 'y no se cierra dos veces')
 const yaGuardada = await fails(`select cancelar_guardado($1, 'tarde')`, [suyaTres.id])
 check(yaGuardada?.includes('ya se guardó'), 'ni se cierra una que ya se cumplio')
 
+// -----------------------------------------------------------------------------------------
+// El pallet varado en el anden se ve (0127)
+// -----------------------------------------------------------------------------------------
+//
+// Cerrar el guardado sin hacerlo hace falta, pero el pallet se queda en un anden y ahi no lo
+// cuenta el surtido ni la ocupacion. El motivo se escribia en `closed_reason` y no lo leia
+// ninguna pantalla: el producto existia y no salia en ninguna parte.
+
+const varado = await one(
+  `select matricula, sku, donde, razon, qty_base, desde is not null as con_fecha
+   from guardado_sin_hacer where task_id = $1`,
+  [sinHueco.task_id],
+)
+check(varado.donde === andenCode, 'el pallet que se quedo en el anden sale en la lista')
+check(varado.razon === 'no hay hueco de su grupo', 'con el motivo que escribio el jefe')
+check(varado.con_fecha === true, 'y desde cuando esta ahi')
+
+// El que si se guardo no sale: la lista es de lo que falta, no de lo que paso.
+const noVarado = await one(
+  `select count(*)::int as cuantos from guardado_sin_hacer where task_id = $1`,
+  [suyaTres.id],
+)
+check(noVarado.cuantos === 0, 'y el que si se guardo no sale en ella')
+
+// Y se limpia sola: en cuanto el pallet entra a un hueco del almacen, desaparece sin que
+// nadie toque la tarea cerrada. Es la condicion que la hace fiable en vez de una lista que
+// hay que ir marcando a mano.
+const { id: hueco } = await one(
+  `select l.id from location l
+   join location_area la on la.location_id = l.id and la.valid_to is null
+   join area a on a.id = la.area_id and a.is_active
+   limit 1`,
+)
+await db.query(`update stock set location_id = $1 where lpn_id = $2`, [hueco, sinHueco.lpn_id])
+
+const yaGuardadoAhora = await one(
+  `select count(*)::int as cuantos from guardado_sin_hacer where task_id = $1`,
+  [sinHueco.task_id],
+)
+check(
+  yaGuardadoAhora.cuantos === 0,
+  'y cuando alguien lo lleva a un hueco, se cae de la lista sola',
+)
+
 await db.close()
