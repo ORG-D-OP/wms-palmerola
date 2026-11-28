@@ -4277,6 +4277,7 @@ export type Database = {
           created_at: string | null
           de_mi_equipo: boolean | null
           de_mi_flujo: boolean | null
+          devuelta_por_mi: boolean | null
           flow: string | null
           from_location_id: string | null
           id: string | null
@@ -4293,6 +4294,7 @@ export type Database = {
           created_at?: string | null
           de_mi_equipo?: never
           de_mi_flujo?: never
+          devuelta_por_mi?: never
           flow?: string | null
           from_location_id?: string | null
           id?: string | null
@@ -4309,6 +4311,7 @@ export type Database = {
           created_at?: string | null
           de_mi_equipo?: never
           de_mi_flujo?: never
+          devuelta_por_mi?: never
           flow?: string | null
           from_location_id?: string | null
           id?: string | null
