@@ -152,6 +152,24 @@ export default async function DashboardPage() {
         </div>
       </div>
 
+      {/*
+        A lo ancho y arriba, fuera de la rejilla de dos columnas. Las otras dos colocaciones se
+        probaron en pantalla y las dos tenían un defecto que no se arregla moviendo clases:
+
+        En el carril derecho se veía sin bajar, pero el lienzo del plano tiene alto de ventana y
+        la rejilla es `items-start`, así que no se estira: la columna derecha acababa más abajo
+        que el plano y quedaban 246 px en blanco bajo el mapa en una pantalla de 900 de alto.
+
+        Debajo del plano se arreglaba el hueco, pero el panel nacía en el píxel 1044: en una
+        pantalla de 1080 hay que bajar 250 px para verlo. Un aviso que no se ve no es un aviso, y
+        esto es lo único del tablero que pide ir a hacer algo.
+
+        Arriba y a lo ancho no toca ninguna de las dos columnas, así que no descuadra nada, y es
+        lo primero que ve quien reparte. Sólo se pinta cuando hay algo, y sólo a quien puede
+        resolverlo, así que no le quita sitio a nadie el resto del tiempo.
+      */}
+      <Varados varados={varados} />
+
       <div className="contents md:flex md:flex-col md:gap-6 md:p-8 xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[auto_auto_1fr] xl:items-start">
         <div className="contents xl:col-start-2 xl:row-start-1 xl:block">
           {/* Al montacarguista no se le puede entrar sin máquina: hay que saber si va de piso
@@ -196,25 +214,6 @@ export default async function DashboardPage() {
             </div>
           ))}
         </dl>
-
-        {/*
-          Va en la columna ancha y debajo del plano, no en el carril de la derecha. Dos razones.
-          La de maqueta: el plano tiene alto de ventana y la rejilla es `items-start`, así que no
-          se estira; metiendo el panel a la derecha, esa columna acaba más abajo que el plano y en
-          una pantalla de 900 de alto quedan 246 px en blanco bajo el mapa. Y la de fondo: esto es
-          una lista de pallets con el motivo escrito al lado, que se lee mejor en 1252 px que en
-          un carril de 336.
-
-          Sin envoltorio y con el propio componente devolviendo `null` cuando no hay nada: un
-          `div` vacío sigue siendo hijo de la rejilla y el `gap` se cuenta igual, que es lo que
-          dejaba 48 px entre los contadores y «Por área» a todo el que no reparte trabajo. Y la
-          fila 4 es implícita a propósito —la plantilla declara tres—, así que sin panel no existe
-          y no añade ni un píxel.
-
-          En el teléfono todo es `contents`, así que aquí manda el orden del DOM: sale detrás de
-          los contadores, antes del plano, que es donde lo quiere ver quien reparte.
-        */}
-        <Varados varados={varados} />
 
         <div className="contents xl:col-start-1 xl:row-start-1 xl:row-end-4 xl:block">
           {/*
