@@ -35,6 +35,10 @@ export async function entregarALaImpresora(impresora: string, zpl: string): Prom
       targetAddressSpace: 'local',
       headers: { 'Content-Type': 'text/plain' },
       body: zpl,
+      // Una impresora apagada no rechaza la conexión: no contesta. Sin esto el botón se queda
+      // en «Mandando» lo que el navegador quiera esperar, que en una red de bodega son
+      // minutos, y la persona vuelve a apretar.
+      signal: AbortSignal.timeout(8000),
     } as PeticionLocal)
     return { ok: true }
   } catch {
@@ -43,22 +47,5 @@ export async function entregarALaImpresora(impresora: string, zpl: string): Prom
       error:
         'El teléfono no alcanzó la impresora. Comprueba que estés en la red de la bodega y que le hayas dado permiso al navegador.',
     }
-  }
-}
-
-/**
- * Si el navegador ya tiene permiso para hablar con la red de la bodega.
- *
- * Sirve para avisar antes de que la persona apriete, no para decidir: donde el navegador no
- * conozca este permiso, la consulta falla y lo que toca es intentar la impresión igual.
- */
-export async function permisoDeRedLocal(): Promise<PermissionState | 'desconocido'> {
-  try {
-    const estado = await navigator.permissions.query({
-      name: 'local-network' as PermissionName,
-    })
-    return estado.state
-  } catch {
-    return 'desconocido'
   }
 }

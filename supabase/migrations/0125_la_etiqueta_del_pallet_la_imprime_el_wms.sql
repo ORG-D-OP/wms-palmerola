@@ -29,7 +29,8 @@
 -- configuración del despliegue, porque la misma dirección tiene que alimentar dos cosas que no
 -- se pueden contradecir —a dónde manda el navegador y qué le deja la política de seguridad del
 -- sitio—, y dos fuentes para un mismo dato acaban diciendo cosas distintas. Una sola, y en
--- configuración, que se cambia sin desplegar.
+-- configuración. (Corregido por la 0128: se cambia en configuración, pero no sin desplegar.
+-- La variable lleva `NEXT_PUBLIC_` y se cocina en el build, igual que el `connect-src`.)
 
 create type print_status as enum ('pendiente', 'impresa', 'fallida');
 

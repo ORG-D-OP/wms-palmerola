@@ -20,7 +20,15 @@ export type Etiqueta = {
   matricula: string
   sku: string
   producto: string
-  cajas: number
+  /**
+   * El número grande y la palabra que lo acompaña, ya decididos por quien arma la etiqueta.
+   *
+   * No es siempre «cajas». Un pallet con dos productos dentro no se puede contar en cajas: el
+   * «unidades por caja» de uno no sirve para el otro, así que ésos van en unidades. La etiqueta
+   * no adivina nada, imprime lo que le dan.
+   */
+  cantidad: number
+  unidad: string
   lote: string | null
   vence: string | null
   /** De dónde salió el pallet: el pedido, el andén, quién lo armó. */
@@ -70,8 +78,8 @@ export function etiquetaDePallet(datos: Etiqueta): string {
     `^FO50,88^A0N,120,120^FD${datos.vence ? fecha(datos.vence) : 'SIN FECHA'}^FS`,
     `^FO${MARGEN},220^GB${util},3,3^FS`,
 
-    `^FO50,245^A0N,185,185^FD${datos.cajas}^FS`,
-    `^FO50,435^A0N,42,42^FD${datos.cajas === 1 ? 'caja' : 'cajas'}^FS`,
+    `^FO50,245^A0N,185,185^FD${datos.cantidad}^FS`,
+    `^FO50,435^A0N,42,42^FD${limpio(datos.unidad, 14)}^FS`,
     `^FO400,250^A0N,34,34^FDLOTE^FS`,
     `^FO400,288^A0N,70,70^FD${datos.lote ? limpio(datos.lote, 18) : '—'}^FS`,
     `^FO${MARGEN},500^GB${util},3,3^FS`,

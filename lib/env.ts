@@ -10,6 +10,11 @@ const publicSchema = z.object({
    * tiene que alimentar a la vez el envío del navegador y la política de seguridad del sitio,
    * y si vive en dos sitios acaban diciendo cosas distintas. Vacío significa que la bodega
    * todavía no tiene impresora, y entonces las etiquetas se encolan pero no se entregan.
+   *
+   * **Cambiarla exige desplegar de nuevo.** Lleva `NEXT_PUBLIC_`, que Next cocina dentro del
+   * paquete del navegador en el build, y `next.config.ts` la lee para armar el `connect-src`,
+   * que se hornea igual. La prosa de la 0125 decía que se cambiaba sin desplegar y no es
+   * cierto; queda aquí, que es donde se mira.
    */
   NEXT_PUBLIC_IMPRESORA_ORIGEN: z
     .union([z.url({ protocol: /^https?$/ }), z.literal('')])
