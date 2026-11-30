@@ -1,7 +1,6 @@
 import { requirePermission } from '@/lib/auth/session'
 import { can, rolDe, rolesDeTrabajoDe } from '@/lib/auth/roles'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { SwitchTeclado } from '@/components/ui/teclado'
 import { TurnoForm, type Tipo } from './turno-form'
 import { Reparto, type Carga, type EnMano, type Persona } from './reparto'
 
@@ -89,8 +88,6 @@ export default async function TurnoPage() {
         rango={rolDe(user.role)}
         roles={rolesDeTrabajoDe(user.roles)}
       />
-
-      <SwitchTeclado />
 
       {reparte ? (
         <Reparto
