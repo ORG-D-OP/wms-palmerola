@@ -159,7 +159,7 @@ export function SinAviso({
           onScan={identificar}
         />
         <p className="text-sm text-azul/60">
-          Escanear es el atajo, no el requisito: con el botón del teclado se escribe el SKU.
+          Escanear es el atajo, no el requisito: el SKU se puede escribir en el mismo campo.
           Hace falta si el código no está en el maestro o si lo comparten dos productos.
         </p>
         {error ? <Aviso>{error}</Aviso> : null}
