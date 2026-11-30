@@ -2,7 +2,7 @@
 
 import { useActionState } from 'react'
 import { Aviso, Logro } from '@/components/ui/feedback'
-import { BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
+import { BOTON_SUAVE, CAMPO_SIN_ANCHO, ETIQUETA } from '@/components/ui/campos'
 import { ajustarAviso } from './actions'
 
 /**
@@ -29,7 +29,7 @@ export function Umbral({ area, pct }: { area: string; pct: number }) {
               max={100}
               required
               defaultValue={pct}
-              className={`${CAMPO} w-24`}
+              className={`${CAMPO_SIN_ANCHO} w-24`}
             />
             <span className="text-azul/60">% de lo que cabe</span>
           </div>
