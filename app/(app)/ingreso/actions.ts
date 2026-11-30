@@ -60,6 +60,16 @@ const Pedido = z
   .trim()
   .regex(/^(\d{4,20}|SA-\d{6}-\d{2})$/, 'Ese no es un pedido ni un código de ingreso.')
 
+/**
+ * El andén donde se está descargando, que es donde queda el producto que baje.
+ *
+ * Lleva mensaje propio porque sin él sale el de zod en inglés —«Invalid UUID»— en la pantalla
+ * del andén: eso le pasó a un pallet que se escaneó con el andén en blanco, y lo que leyó el
+ * que recibía no decía nada de andenes. La pantalla ya no deja llegar hasta aquí sin andén;
+ * esto es lo que se lee si alguna vez vuelve a pasar.
+ */
+const AndenDeDescarga = z.uuid('Escoge el andén donde estás parado antes de recibir.')
+
 export async function buscarIngreso(
   pedido: string,
 ): Promise<{ ok: true; doc: Documento } | Fail> {
@@ -143,7 +153,7 @@ export async function buscarIngreso(
 const Recibo = z.object({
   pedido: Pedido,
   palletCode: z.string().trim().min(4).max(32),
-  dockLocationId: z.uuid(),
+  dockLocationId: AndenDeDescarga,
   barcode: z.string().trim().max(48).optional(),
 })
 
@@ -331,7 +341,7 @@ const ReciboCiego = z.object({
   pedido: Pedido,
   codigo: z.string().trim().min(3).max(48),
   cases: z.coerce.number().positive().max(9999),
-  dockLocationId: z.uuid(),
+  dockLocationId: AndenDeDescarga,
   // Lo único que nadie puede reconstruir después es el vencimiento, y de ahí sale el FEFO.
   // El lote y la etiqueta del pallet van vacíos cuando no vienen impresos: un lote inventado
   // miente en una trazabilidad que después se usa de verdad, y muchos pallets llegan sin
@@ -425,7 +435,7 @@ const ProductoMixto = z.object({
 
 const ReciboMixto = z.object({
   pedido: Pedido,
-  dockLocationId: z.uuid(),
+  dockLocationId: AndenDeDescarga,
   palletCode: z.union([z.literal(''), z.string().trim().min(4).max(32)]).optional(),
   productos: z
     .array(ProductoMixto)

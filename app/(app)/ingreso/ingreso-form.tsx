@@ -23,6 +23,67 @@ import { nombrePosicion } from '@/lib/posiciones'
 
 type Dock = { id: string; code: string }
 
+/** Lo mismo antes de abrir el camión y con el camión abierto, porque es la misma falta. */
+const SIN_ANDEN =
+  'Escoge primero el andén donde estás parado: es donde va a quedar el producto que baje.'
+
+/**
+ * El desplegable del andén de descarga.
+ *
+ * Sale en dos sitios —antes de escanear el pedido y, cuando el camión se reabrió sin andén, en
+ * lugar del escaneo de pallets— porque es el mismo dato en los dos.
+ */
+function Andenes({
+  docks,
+  value,
+  onEscoger,
+}: {
+  docks: Dock[]
+  value: string
+  onEscoger: (id: string) => void
+}) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className={ETIQUETA}>Andén de descarga</span>
+      <select value={value} onChange={(e) => onEscoger(e.target.value)} className={CAMPO}>
+        <option value="">Escoge el andén</option>
+        {docks.map((d) => (
+          <option key={d.id} value={d.id}>
+            {nombrePosicion(d.code)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+/**
+ * Lo que sale en lugar del escaneo cuando hay camión abierto y no hay andén.
+ *
+ * Pasaba al entrar a la pantalla con un camión a medio descargar y el turno sin andén puesto:
+ * el camión se reabre en el servidor, así que la pantalla se saltaba la pregunta del andén, y
+ * el escaneo del pallet —el único que no estaba guardado— moría en la acción de servidor con
+ * un «Invalid UUID» que no decía nada de andenes. Se pregunta aquí mismo, que es lo que
+ * faltaba, y sólo en lugar del escaneo: cerrar el acta no necesita andén y esconderlo dejaría
+ * el camión sin salida.
+ */
+function PideAnden({
+  docks,
+  value,
+  onEscoger,
+}: {
+  docks: Dock[]
+  value: string
+  onEscoger: (id: string) => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Andenes docks={docks} value={value} onEscoger={onEscoger} />
+      <p className="text-sm text-azul/60">{SIN_ANDEN}</p>
+    </div>
+  )
+}
+
 /** Un camión que está abierto ahora mismo, de quien sea. */
 export type Abierto = {
   pedido: string
@@ -61,12 +122,17 @@ export function IngresoForm({
   deAnden: boolean
 }) {
   /**
-   * El andén de descarga. Nace con el declarado del turno y **nada más**: el `docks[0]` que
-   * había antes mandó al `AND-09` los nueve ingresos con andén que hay en la base, porque es
-   * el primero de la lista y nadie lo tocaba. Quien trabaja en toda la bodega escoge, y hasta
-   * entonces la pantalla no deja escanear.
+   * El andén de descarga. Nace con el declarado del turno y, si no hay, con **el del camión
+   * que se reabrió solo**: sus pallets llevan rato bajando ahí, así que ese es el andén y
+   * preguntarlo otra vez sobraba. Lo que no se hace es adivinar uno: el `docks[0]` que había
+   * antes mandó al `AND-09` los nueve ingresos con andén que hay en la base, porque es el
+   * primero de la lista y nadie lo tocaba. Quien trabaja en toda la bodega y entra sin camión
+   * escoge, y hasta entonces la pantalla no deja escanear.
    */
-  const [dockId, setDockId] = useState(docks.find((d) => d.code === anden)?.id ?? '')
+  const [dockId, setDockId] = useState(
+    (docks.find((d) => d.code === anden) ?? docks.find((d) => d.code === abierto?.anden))?.id ??
+      '',
+  )
   const [movido, setMovido] = useState<{ anden: string; liberadas: number } | null>(null)
   const [doc, setDoc] = useState<Documento | null>(abierto)
   const [ultimo, setUltimo] = useState<Recibido | null>(null)
@@ -81,6 +147,12 @@ export function IngresoForm({
   const [pending, startTransition] = useTransition()
 
   const dock = docks.find((d) => d.id === dockId) ?? null
+
+  const escogerAnden = (id: string) => {
+    setDockId(id)
+    setMovido(null)
+    setError(null)
+  }
 
   // Los camiones de este andén y de ningún otro: el camión es del andén, no de quien lo abrió.
   const delAnden = dock ? abiertos.filter((a) => a.anden === dock.code) : []
@@ -169,7 +241,7 @@ export function IngresoForm({
   }
 
   const escanearPallet = (code: string) => {
-    if (!doc || !code.trim()) return
+    if (!doc || !dockId || !code.trim()) return
     setError(null)
     startTransition(async () => {
       const res = await recibirPallet({
@@ -195,25 +267,7 @@ export function IngresoForm({
   if (!doc) {
     return (
       <div className="flex flex-col gap-5">
-        <label className="flex flex-col gap-1.5">
-          <span className={ETIQUETA}>Andén de descarga</span>
-          <select
-            value={dockId}
-            onChange={(e) => {
-              setDockId(e.target.value)
-              setMovido(null)
-              setError(null)
-            }}
-            className={CAMPO}
-          >
-            <option value="">Escoge el andén</option>
-            {docks.map((d) => (
-              <option key={d.id} value={d.id}>
-                {nombrePosicion(d.code)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Andenes docks={docks} value={dockId} onEscoger={escogerAnden} />
 
         {/*
           Escoger andén aquí no mueve a nadie: se lo ofrece. El andén del turno decide qué cola
@@ -262,7 +316,7 @@ export function IngresoForm({
         <p className="text-sm text-azul/60">
           {dock
             ? 'Son los ocho dígitos de la página que trae la lista de productos. Se abre una vez por camión; después solo se escanean las etiquetas de los pallets.'
-            : 'Escoge primero el andén donde estás parado: es donde va a quedar el producto que baje.'}
+            : SIN_ANDEN}
         </p>
 
         {/*
@@ -508,15 +562,19 @@ export function IngresoForm({
 
       {doc.sinAviso ? (
         <>
-          <SinAviso
-            pedido={doc.pedido}
-            dockLocationId={dockId}
-            onRecibido={(recibido) => {
-              setUltimo(recibido)
-              cargar(doc.pedido)
-            }}
-            onRecargar={() => cargar(doc.pedido)}
-          />
+          {dock ? (
+            <SinAviso
+              pedido={doc.pedido}
+              dockLocationId={dockId}
+              onRecibido={(recibido) => {
+                setUltimo(recibido)
+                cargar(doc.pedido)
+              }}
+              onRecargar={() => cargar(doc.pedido)}
+            />
+          ) : (
+            <PideAnden docks={docks} value={dockId} onEscoger={escogerAnden} />
+          )}
           {anunciado ? (
             <section className="flex flex-col gap-2">
               <p className="text-sm text-azul/60">Lo que SAP dice que trae</p>
@@ -552,11 +610,15 @@ export function IngresoForm({
         </>
       ) : faltan > 0 ? (
         <>
-          <ScanInput
-            label="Escanea la etiqueta del pallet"
-            disabled={pending}
-            onScan={escanearPallet}
-          />
+          {dock ? (
+            <ScanInput
+              label="Escanea la etiqueta del pallet"
+              disabled={pending}
+              onScan={escanearPallet}
+            />
+          ) : (
+            <PideAnden docks={docks} value={dockId} onEscoger={escogerAnden} />
+          )}
 
           {/*
             El camión corto. Hasta aquí la pantalla sólo ofrecía «Dejarlo para después», así
