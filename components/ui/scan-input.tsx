@@ -5,7 +5,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Icon } from './icon'
 import { CAMPO, ETIQUETA } from './campos'
 import { useHayCamara } from './hay-camara'
-import { useTecladoOculto } from './teclado'
 import type { FormatoDeCampo } from '@/lib/warehouse/codigo'
 
 const Camara = dynamic(() => import('./camara').then((m) => m.Camara), { ssr: false })
@@ -13,12 +12,23 @@ const Camara = dynamic(() => import('./camara').then((m) => m.Camara), { ssr: fa
 /**
  * Cuánto se espera, después del último carácter, para dar el código por completo.
  *
- * Un lector teclea todo el código de corrido; este silencio es el final de la ráfaga. No se
- * mide la velocidad —hay lectores Bluetooth que teclean lento— porque en modo lector nadie
- * está escribiendo a mano: cualquier texto que deja de llegar es un código terminado.
+ * Un lector teclea todo el código de corrido; este silencio es el final de la ráfaga. Hace
+ * falta porque muchos lectores salen de fábrica sin sufijo Enter y nadie va a configurar
+ * treinta aparatos uno por uno.
  */
 const MS_PARA_CERRAR = 250
+
+/** Por debajo de esto no se cierra solo: una ráfaga de dos letras es ruido, no un código. */
 const LARGO_MINIMO = 3
+
+/**
+ * Más rápido que esto entre un carácter y el siguiente no lo escribe un dedo.
+ *
+ * Sólo se mide cuando el campo tiene el foco, que es el único caso en que puede haber alguien
+ * escribiendo a mano. Sin foco no se mide nada: ahí todo lo que llega es del lector, venga
+ * rápido o venga lento, que hay lectores Bluetooth que teclean despacio.
+ */
+const MS_DE_MAQUINA = 60
 
 /** Teclas con las que un lector cierra el código, cuando viene configurado para mandar algo. */
 const CIERRES = ['Enter', 'Tab']
@@ -32,37 +42,29 @@ const CIERRES = ['Enter', 'Tab']
 const armados: symbol[] = []
 
 /**
- * Si en este aparato el lector manda teclas de verdad.
- *
- * Se sabe cuando pasa, no antes: si el código llegó tecla por tecla, hay un lector físico
- * conectado y las teclas se oyen igual sin que el campo tenga el foco. A partir de ahí el
- * campo deja de pedir el foco y el teclado en pantalla no vuelve a salir, que es media
- * pantalla de vuelta en un teléfono. Si el lector resulta ser de los que escriben en el
- * campo como un teclado del sistema, esto nunca se enciende y el foco se cuida como siempre.
- */
-let lectorFisico = false
-
-/**
  * Campo de escaneo. Va fuera de cualquier render: si se declara dentro, React lo
  * recrea en cada actualizacion y el campo pierde el foco.
  *
- * **Es un campo de texto normal y corriente, y eso es a propósito.** Un campo normal con el
- * foco puesto es lo único que funciona con todos los lectores: el de láser que teclea, el
- * Bluetooth que teclea despacio y el de los aparatos Android, que no manda teclas sino que
- * escribe en el campo como si fuera un teclado del sistema. Por eso aquí ya no se le dice
- * `inputMode="none"` al navegador para esconder el teclado en pantalla —eso deja fuera al
- * tercero— y por eso el valor no lo maneja React: a un campo controlado el lector le mete el
- * texto y React se lo quita en el mismo parpadeo, y el operario ve el campo vacío. Lo
- * escaneado vive en el DOM y se lee de ahí cuando hay que mandarlo.
+ * **Es un campo de texto normal y corriente, y eso es a propósito.** Un campo normal es lo
+ * único que funciona con todos los lectores: el de láser que teclea, el Bluetooth que teclea
+ * despacio y el de los aparatos Android, que no manda teclas sino que escribe en el campo
+ * como si fuera un teclado del sistema. Por eso no se le dice `inputMode="none"` al navegador
+ * —eso deja fuera al tercero— y por eso el valor no lo maneja React: a un campo controlado el
+ * lector le mete el texto y React se lo quita en el mismo parpadeo, y el operario ve el campo
+ * vacío. Lo escaneado vive en el DOM y se lee de ahí cuando hay que mandarlo.
  *
- * Encima de eso va lo que falta de fábrica: el foco al entrar —los navegadores de teléfono
- * ignoran el `autofocus` al cargar la página— y el Enter, porque muchos lectores salen sin
- * sufijo y nadie va a configurar treinta aparatos uno por uno. Cuando el texto deja de
- * llegar, el código se da por terminado y se manda solo.
+ * **El campo no pide el foco nunca.** Al entrar a la pantalla no hay cursor en ninguna parte,
+ * así que en un teléfono el teclado no sube ni tapa media pantalla: sube cuando el operario
+ * toca el campo, porque quiere escribir. El lector no necesita el foco para nada —sus teclas
+ * se oyen en `window` y se escriben aquí igual—, y el único que sí lo necesita es el lector
+ * que escribe como un teclado del sistema: en ese aparato se toca el campo una vez.
  *
- * Escribir a mano se pide con el botón del teclado: ahí el cierre automático se apaga y vale
- * sólo Enter, que es lo único que no se puede mezclar, porque tecleando despacio cada pausa
- * daría el código por terminado.
+ * Y el cierre del código no se adivina, se reparte según quién esté escribiendo:
+ *
+ * - **Sin foco sólo escribe el lector**, así que cierra con Enter o con el silencio.
+ * - **Con el foco puesto** cierra con Enter, y con el silencio **sólo si la ráfaga entera vino
+ *   a velocidad de máquina**. Tecleando a mano no se cierra ni se borra nada: antes el
+ *   silencio corría igual y cada pausa dejaba el campo en blanco.
  *
  * `formato` solo limita a la camara: ahi el operario apunta a una hoja con varios codigos
  * y no elige cual lee. El laser y el teclado quedan libres, que es lo que hace falta
@@ -81,86 +83,94 @@ export function ScanInput({
 }) {
   const campo = useRef<HTMLInputElement>(null)
   const espera = useRef(0)
-  const vioTeclas = useRef(false)
+  /** De la ráfaga que se está escribiendo: cuánto llevaba, cuándo llegó y si es de máquina. */
+  const largo = useRef(0)
+  const ultimo = useRef(0)
+  const deMaquina = useRef(false)
   const hayCamara = useHayCamara()
   const [camara, setCamara] = useState(false)
-  const [aMano, setAMano] = useState(false)
-  const sinTeclado = useTecladoOculto()
 
   const alEscanear = useRef(onScan)
   useEffect(() => {
     alEscanear.current = onScan
   })
 
-  const soltar = useCallback(() => {
+  const limpiar = useCallback(() => {
     window.clearTimeout(espera.current)
-    const caja = campo.current
-    if (!caja) return
-    const codigo = caja.value.trim()
-    const conTeclas = vioTeclas.current
-    caja.value = ''
-    vioTeclas.current = false
-    if (codigo.length < LARGO_MINIMO) return
-
-    // El código llegó tecleado: hay lector físico, así que se baja el teclado de la pantalla
-    // y no se vuelve a pedir el foco. Las teclas se siguen oyendo igual.
-    if (conTeclas) {
-      lectorFisico = true
-      caja.blur()
-    }
-    alEscanear.current(codigo)
+    largo.current = 0
+    deMaquina.current = false
+    if (campo.current) campo.current.value = ''
   }, [])
 
-  /** Reinicia la cuenta para cerrar el código. Sólo en modo lector. */
-  const programar = useCallback(() => {
-    window.clearTimeout(espera.current)
-    espera.current = window.setTimeout(soltar, MS_PARA_CERRAR)
-  }, [soltar])
+  /** Mandar lo que haya: esto es lo que hace un Enter, venga del lector o del dedo. */
+  const mandar = useCallback(() => {
+    const codigo = campo.current?.value.trim() ?? ''
+    limpiar()
+    if (codigo) alEscanear.current(codigo)
+  }, [limpiar])
 
-  // El foco se pide al entrar y se recupera con cualquier toque en la pantalla, que es la
-  // única forma de que los navegadores de teléfono lo concedan.
-  useEffect(() => {
-    if (camara || disabled || lectorFisico) return
+  /** Y esto es el cierre solo, cuando el texto deja de llegar. Pide código de verdad. */
+  const cerrarSolo = useCallback(() => {
+    if ((campo.current?.value.trim().length ?? 0) < LARGO_MINIMO) return limpiar()
+    mandar()
+  }, [limpiar, mandar])
 
-    const enfocar = () => campo.current?.focus({ preventScroll: true })
-    enfocar()
+  /**
+   * Un carácter más en el campo: decide de quién es la ráfaga y arma o desarma el cierre.
+   *
+   * Se mide sobre el valor del campo y no sobre las teclas porque el teclado de Android no
+   * dice qué tecla fue —manda `Unidentified`— y el lector que escribe como un teclado del
+   * sistema no manda ninguna: mete el código entero de un golpe, y ese salto es la firma que
+   * lo delata.
+   */
+  const anotar = useCallback(() => {
+    const valor = campo.current?.value ?? ''
+    const ahora = performance.now()
+    const salto = valor.length - largo.current
 
-    const alTocar = (e: Event) => {
-      const destino = e.target as HTMLElement | null
-      if (destino?.closest('button, a, select, input, textarea')) return
-      enfocar()
+    if (document.activeElement !== campo.current) {
+      deMaquina.current = true
+    } else if (largo.current === 0) {
+      deMaquina.current = salto >= LARGO_MINIMO
+    } else if (ahora - ultimo.current > MS_DE_MAQUINA) {
+      // Un hueco de dedo en cualquier punto de la ráfaga la vuelve de dedo para siempre: el
+      // precio de equivocarse hacia el lector es borrarle lo que estaba escribiendo.
+      deMaquina.current = false
     }
 
-    window.addEventListener('pointerdown', alTocar)
-    return () => window.removeEventListener('pointerdown', alTocar)
-  }, [camara, disabled])
+    largo.current = valor.length
+    ultimo.current = ahora
 
-  // Y si aun así el foco se fue a otro lado, el lector teclea al vacío: esas teclas se
-  // recogen aquí y se escriben en el campo, para que el operario vea lo que escaneó.
+    window.clearTimeout(espera.current)
+    if (deMaquina.current) espera.current = window.setTimeout(cerrarSolo, MS_PARA_CERRAR)
+  }, [cerrarSolo])
+
+  // Las teclas del lector se oyen en la ventana, que es donde caen cuando el campo no tiene
+  // el foco: así el lector funciona sin que nadie toque nada y sin subir el teclado.
   useEffect(() => {
-    if (aMano || camara || disabled) return
+    if (camara || disabled) return
 
     const turno = Symbol('escaneo')
     armados.push(turno)
 
     const alTeclear = (e: KeyboardEvent) => {
       if (armados[armados.length - 1] !== turno) return
+      // Con el foco puesto las teclas ya llegan al campo; recogerlas aquí las duplicaría.
       if (document.activeElement === campo.current) return
       if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]'))
         return
 
       if (CIERRES.includes(e.key)) {
         e.preventDefault()
-        soltar()
+        mandar()
         return
       }
       if (e.key.length !== 1 || e.ctrlKey || e.altKey || e.metaKey) return
 
       const caja = campo.current
       if (!caja) return
-      vioTeclas.current = true
       caja.value += e.key
-      programar()
+      anotar()
     }
 
     window.addEventListener('keydown', alTeclear)
@@ -168,33 +178,13 @@ export function ScanInput({
       window.removeEventListener('keydown', alTeclear)
       armados.splice(armados.indexOf(turno), 1)
     }
-  }, [aMano, camara, disabled, programar, soltar])
+  }, [camara, disabled, anotar, mandar])
 
   useEffect(() => () => window.clearTimeout(espera.current), [])
 
-  /** Sin foco el lector escribe en el vacío, así que se recupera salvo que el operario se
-   * haya ido a propósito a otro control de la pantalla. */
-  function recuperarFoco() {
-    if (aMano || camara || disabled || lectorFisico) return
-    window.setTimeout(() => {
-      const activo = document.activeElement
-      if (activo instanceof HTMLElement && activo.closest('button, a, select, input, textarea')) {
-        return
-      }
-      campo.current?.focus({ preventScroll: true })
-    }, 0)
-  }
-
-  function escribirAMano() {
-    window.clearTimeout(espera.current)
-    vioTeclas.current = false
-    setAMano(true)
-    requestAnimationFrame(() => campo.current?.focus())
-  }
-
   function recibirDeCamara(codigo: string) {
     setCamara(false)
-    if (campo.current) campo.current.value = ''
+    limpiar()
     onScan(codigo)
   }
 
@@ -205,51 +195,32 @@ export function ScanInput({
         <Icon name="barcode_scanner" className="pointer-events-none absolute left-3 text-azul/40" />
         <input
           ref={campo}
-          autoFocus={!lectorFisico}
           disabled={disabled}
-          inputMode={!aMano && sinTeclado ? 'none' : undefined}
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="characters"
           spellCheck={false}
           enterKeyHint="search"
-          placeholder={aMano ? '' : 'Listo, escanea'}
-          className={`${CAMPO} pl-12 tabular-nums ${aMano ? 'pr-16' : 'pr-24'}`}
-          onChange={() => {
-            if (!aMano) programar()
-          }}
-          onBlur={recuperarFoco}
+          placeholder="Escanea o escribe"
+          className={`${CAMPO} pl-12 tabular-nums ${hayCamara ? 'pr-14' : ''}`}
+          onInput={anotar}
           onKeyDown={(e) => {
-            if (e.key.length === 1) vioTeclas.current = true
             if (!CIERRES.includes(e.key)) return
             e.preventDefault()
-            soltar()
+            mandar()
           }}
         />
-        <span className="absolute right-2 flex items-center gap-1">
-          {!aMano && (
-            <button
-              type="button"
-              onClick={escribirAMano}
-              disabled={disabled}
-              aria-label="Escribir a mano"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-azul/60 hover:bg-azul-08 disabled:opacity-50"
-            >
-              <Icon name="keyboard" />
-            </button>
-          )}
-          {hayCamara && (
-            <button
-              type="button"
-              onClick={() => setCamara(true)}
-              disabled={disabled}
-              aria-label="Escanear con la cámara"
-              className="flex h-10 w-10 items-center justify-center rounded-lg bg-azul-08 text-azul hover:bg-azul-15 disabled:opacity-50"
-            >
-              <Icon name="photo_camera" />
-            </button>
-          )}
-        </span>
+        {hayCamara && (
+          <button
+            type="button"
+            onClick={() => setCamara(true)}
+            disabled={disabled}
+            aria-label="Escanear con la cámara"
+            className="absolute right-2 flex h-10 w-10 items-center justify-center rounded-lg bg-azul-08 text-azul hover:bg-azul-15 disabled:opacity-50"
+          >
+            <Icon name="photo_camera" />
+          </button>
+        )}
       </span>
       {camara && (
         <Camara onLeer={recibirDeCamara} onCerrar={() => setCamara(false)} formato={formato} />
