@@ -125,8 +125,15 @@ export function Reparto({
       ) : (
         <ul className="flex flex-col divide-y divide-borde">
           {gente.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 py-3">
-              <span className="min-w-0 flex-1">
+            /**
+             * El nombre arriba y el andén debajo, a lo ancho, en cualquier pantalla. De lado
+             * no caben: esta columna mide 384 px hasta en una pantalla de 1280, así que al
+             * nombre le quedaban 116 y «Jose Manuel Romero Martinez» pide 230. Antes ni eso,
+             * porque el `w-full` de `CAMPO` le ganaba al `w-44` del selector y la caja se
+             * quedaba con la fila entera, con el nombre detrás.
+             */
+            <li key={p.id} className="flex flex-col gap-2 py-3">
+              <span>
                 <span className="block truncate">{p.nombre}</span>
                 <span className="block text-sm text-azul/60">
                   {ROLE_LABELS[p.rol]}
@@ -138,7 +145,7 @@ export function Reparto({
                 disabled={pending}
                 onChange={(e) => mover(p, e.target.value)}
                 aria-label={`Andén de ${p.nombre}`}
-                className={`${CAMPO} w-44 shrink-0 disabled:opacity-50`}
+                className={`${CAMPO} disabled:opacity-50`}
               >
                 <option value="">Toda la bodega</option>
                 {carga.map((c) => (
