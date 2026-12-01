@@ -39,7 +39,8 @@ const Tarea = z.string().uuid('Esa tarea no es de aquí: vuelve a entrar a la pa
 export type Lanzado = { tareas: number; personas: number; repartidas: number; enCola: number }
 
 export type Origen = {
-  pallet: string
+  /** Null cuando lo que hay son cajas sueltas: sin matrícula que escanear ni que mandar. */
+  pallet: string | null
   sku: string
   nombre: string
   cantidad: number
@@ -154,7 +155,7 @@ export async function verOrigen(entrada: {
   return {
     ok: true,
     origen: {
-      pallet: data.pallet ?? 'Sin matrícula',
+      pallet: data.pallet,
       sku: data.sku ?? '',
       nombre: data.nombre ?? '',
       cantidad: Number(data.cantidad ?? 0),
@@ -201,7 +202,7 @@ export async function terminar(entrada: {
   return {
     ok: true,
     hecho: {
-      pallet: data.pallet ?? 'Sin matrícula',
+      pallet: data.pallet,
       sku: data.sku ?? '',
       nombre: data.nombre ?? '',
       de: data.de ?? origen.data,

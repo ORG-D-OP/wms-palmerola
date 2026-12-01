@@ -76,7 +76,12 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
     if (!texto.trim() || !origen) return
     setError(null)
     empezar(async () => {
-      const res = await terminar({ tarea, origen: origen.de, destino: texto })
+      const res = await terminar({
+        tarea,
+        origen: origen.de,
+        destino: texto,
+        pallet: origen.pallet ?? undefined,
+      })
       if (!res.ok) return setError(res.error)
       setHecho(res.hecho)
       cerrar()
@@ -196,7 +201,7 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
                   ) : (
                     <>
                       <div className="flex flex-col gap-0.5 rounded-2xl bg-azul-08 p-4">
-                        <p className="text-lg">{origen.pallet}</p>
+                        <p className="text-lg">{origen.pallet ?? 'Sin matrícula'}</p>
                         <p className="text-sm text-azul/70">
                           {origen.sku} {origen.nombre} ·{' '}
                           {textoCajas(origen.cantidad, p.porCaja)}
@@ -220,6 +225,14 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
                       </p>
                     </>
                   )}
+
+                  {/*
+                    El aviso va pegado al escaneo que lo provocó. Estaba al final de la
+                    sección, debajo de las quince tareas, así que el que escaneaba un lugar
+                    equivocado veía el campo vaciarse y nada más: la pantalla que le decía qué
+                    hacer quedaba a un teléfono entero de distancia.
+                  */}
+                  {error ? <Aviso>{error}</Aviso> : null}
 
                   {devolviendo ? (
                     <form className="flex flex-col gap-3 rounded-2xl border border-borde p-4">
@@ -278,7 +291,7 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
         })}
       </ul>
 
-      {error ? <Aviso>{error}</Aviso> : null}
+      {error && abierta === null ? <Aviso>{error}</Aviso> : null}
     </section>
   )
 }
