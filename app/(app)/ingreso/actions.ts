@@ -173,6 +173,56 @@ export async function buscarIngreso(
   }
 }
 
+/** Un camión que está abierto ahora mismo, de quien sea. */
+export type Abierto = {
+  pedido: string
+  anden: string | null
+  pallets: number
+  recibidos: number
+  sinAviso: boolean
+}
+
+/** El código del andén, tal como lo da `anden_de_recibo`. No es el uuid de su posición. */
+const CodigoDeAnden = z
+  .string()
+  .trim()
+  .regex(/^AND-\d{2}$/, 'Ese no es un andén.')
+
+/**
+ * Los camiones abiertos del andén, y nada más.
+ *
+ * El filtro es del servidor. Antes venían los de toda la bodega y la pantalla se quedaba con
+ * los suyos: hoy son pocos y daba igual, pero el día que no lo sean el que corta es PostgREST
+ * —mil filas, sin avisar— y nadie se entera de lo que se quedó fuera. El tope de aquí es
+ * nuestro y es de sobra: en un andén caben varios camiones a la vez, no cincuenta.
+ *
+ * Los de andén nulo entran también: son los ingresos a ciegas que se abrieron sin decir dónde
+ * estaban, antes de que el andén fuera obligatorio. No están en ningún andén, así que salen
+ * en todos hasta que alguien los cierre.
+ */
+export async function camionesDelAnden(anden: string): Promise<Abierto[]> {
+  await requirePermission('inventario:mover')
+
+  const parsed = CodigoDeAnden.safeParse(anden)
+  if (!parsed.success) return []
+
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase
+    .from('ingresos_abiertos')
+    .select('pedido, anden, pallets, recibidos, sin_aviso')
+    .or(`anden.eq.${parsed.data},anden.is.null`)
+    .order('ultimo', { ascending: false, nullsFirst: false })
+    .limit(50)
+
+  return (data ?? []).map((m) => ({
+    pedido: m.pedido ?? '',
+    anden: m.anden,
+    pallets: m.pallets ?? 0,
+    recibidos: m.recibidos ?? 0,
+    sinAviso: m.sin_aviso ?? false,
+  }))
+}
+
 const Recibo = z.object({
   pedido: Pedido,
   palletCode: Matricula,
@@ -271,9 +321,17 @@ export async function corregirRecibo(
 // El camión que nadie anunció
 // ---------------------------------------------------------------------------------------
 
+/**
+ * El andén va en la apertura, no se espera al primer pallet.
+ *
+ * Un ingreso sin aviso nace en `ARRIVED` y sin pallets, así que hasta que baje el primero no
+ * hay nada que lo ate a un sitio: antes de esto el camión recién abierto no salía en ninguna
+ * lista y sólo se recuperaba tecleando su `SA-…`, que no está escrito en ningún papel.
+ */
 const Apertura = z.object({
   origen: z.string().trim().max(60, 'El origen es de dónde viene, no el cuento entero.').optional(),
   nota: z.string().trim().max(500, 'La nota es una línea, no un informe.').optional(),
+  dockLocationId: AndenDeDescarga,
 })
 
 export async function abrirSinAviso(
@@ -290,6 +348,7 @@ export async function abrirSinAviso(
   const { data, error } = await supabase.rpc('abrir_ingreso_sin_aviso', {
     p_origen: parsed.data.origen || undefined,
     p_nota: parsed.data.nota || undefined,
+    p_dock_location_id: parsed.data.dockLocationId,
   })
 
   if (error) return fallo(error)

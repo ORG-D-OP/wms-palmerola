@@ -3894,7 +3894,6 @@ export type Database = {
       ingresos_abiertos: {
         Row: {
           anden: string | null
-          de_mi_anden: boolean | null
           pallets: number | null
           pedido: string | null
           recibidos: number | null
@@ -4811,7 +4810,7 @@ export type Database = {
     }
     Functions: {
       abrir_ingreso_sin_aviso: {
-        Args: { p_nota?: string; p_origen?: string }
+        Args: { p_dock_location_id?: string; p_nota?: string; p_origen?: string }
         Returns: {
           cajas_sap: number | null
           cierre_nota: string | null
