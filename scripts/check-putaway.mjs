@@ -27,11 +27,26 @@ const { id: caseId } = await one(
 )
 const { id: anden } = await one(`select location_id as id from anden_de_recibo order by anden limit 1`)
 
+// El plazo que se le guarda un hueco a un pallet es del sitio, no un numero escrito en la
+// funcion: se cambia aqui y lo que aparta la recepcion tiene que cambiar con el.
+await db.query(`update site set hold_location_minutes = 45`)
+
 await como(yo)
 const r = await one(
   `select * from receive_pallet('PAL-9001', $1, $2, 144, $3, 'L2601', '2027-04-24', 'rec-1')`,
   [productId, caseId, anden],
 )
+
+const plazo = await one(
+  `select round(extract(epoch from reserved_until - now()) / 60) as minutos
+   from location where id = $1`,
+  [r.to_location_id],
+)
+check(
+  Number(plazo.minutos) === 45,
+  `la recepcion aparta el hueco el tiempo que diga el sitio (${plazo.minutos} min)`,
+)
+await db.query(`update site set hold_location_minutes = 120`)
 await one(`select iniciar_turno()`)
 const tarea = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
 check(tarea.id === r.task_id, 'el montacarguista recibe la tarea que dejo la recepcion')
@@ -420,14 +435,26 @@ check(yaGuardada?.includes('ya se guardó'), 'ni se cierra una que ya se cumplio
 // cuenta el surtido ni la ocupacion. El motivo se escribia en `closed_reason` y no lo leia
 // ninguna pantalla: el producto existia y no salia en ninguna parte.
 
-const varado = await one(
+const varados = await db.query(
   `select matricula, sku, donde, razon, qty_base, desde is not null as con_fecha
    from guardado_sin_hacer where task_id = $1`,
   [sinHueco.task_id],
 )
+const varado = varados.rows[0]
 check(varado.donde === andenCode, 'el pallet que se quedo en el anden sale en la lista')
 check(varado.razon === 'no hay hueco de su grupo', 'con el motivo que escribio el jefe')
 check(varado.con_fecha === true, 'y desde cuando esta ahi')
+
+// Una fila por tarea, no una suma: `un_lugar_por_pallet` (0022) no deja que un pallet con
+// saldo este en dos sitios, asi que no hay nada que agrupar.
+const saldo = await one(
+  `select qty_base from stock where lpn_id = $1 and qty_base > 0`,
+  [sinHueco.lpn_id],
+)
+check(
+  varados.rows.length === 1 && Number(varado.qty_base) === Number(saldo.qty_base),
+  'y sale una sola vez, con el saldo que tiene el pallet',
+)
 
 // El que si se guardo no sale: la lista es de lo que falta, no de lo que paso.
 const noVarado = await one(

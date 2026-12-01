@@ -25,7 +25,7 @@ export async function porQueNoHayNada(
 ): Promise<string> {
   const { data } = await supabase
     .from('task_queue')
-    .select('al_alcance, de_mi_flujo, de_mi_equipo, devuelta_por_mi')
+    .select('al_alcance, de_mi_flujo, de_mi_equipo, en_mi_anden, devuelta_por_mi')
     .eq('type', tipo)
 
   const cola = data ?? []
@@ -44,31 +44,42 @@ export async function porQueNoHayNada(
   // Las dos razones del equipo se cuentan al revés una de la otra, así que no se pueden
   // juntar: al que anda a pie lo que queda le está demasiado alto, y al que anda con el
   // montacargas de rack le queda demasiado bajo. Decirle «no lo alcanzas» al de rack cuando
-  // lo que sobra es trabajo de piso sería mandarlo a buscar al que ya es.
+  // lo que sobra es trabajo de piso sería mandarlo a buscar al que ya es. Y se cambia solo:
+  // `cambiar_equipo` no pide rango, así que aquí no se manda a nadie a buscar al jefe.
   const deMiEquipo = alAlcance.filter((t) => t.de_mi_equipo)
   if (deMiEquipo.length === 0) {
     return `Lo que queda por ${oficio} es de piso, y andas con el montacargas de rack. Si te toca el piso, cámbiate de máquina en Disponibilidad.`
   }
 
   /*
-    Antes del andén, la otra razón por la que la cola calla: lo que queda es la tarea que le
-    quitaron. La cola se la guarda para otro a propósito —quien la devolvió es quien no la
-    pudo hacer—, pero decirle «no en tu andén» es mentirle dos veces: está en su andén, y si
-    se cambia de andén la pierde de verdad.
+    El andén va antes que la tarea devuelta, y no al revés como estaba. Las dos razones se
+    cruzan: si lo único que queda es una tarea que él devolvió y además es de otro andén,
+    decirle que la cola se la está guardando para otro le hace esperar algo que no le va a
+    llegar —aunque la cola se la diera, no puede hacerla desde donde está parado—. El consejo
+    que le sirve es el del andén, así que el andén se mira primero.
+
+    Este mensaje mandaba a buscar al jefe para algo que la persona hace sola: se quedó mal con
+    la 0120, que le dio a cada quien su propio selector de andén. Sale justo cuando alguien
+    está parado sin trabajo, que es el peor momento para mandarlo a caminar.
   */
-  const ajenas = deMiEquipo.filter((t) => !t.devuelta_por_mi)
+  const deMiAnden = deMiEquipo.filter((t) => t.en_mi_anden)
+  if (deMiAnden.length === 0) {
+    return `Queda trabajo por ${oficio}, pero no en tu andén. Si tienes que atender otro, cámbiate de andén en Disponibilidad.`
+  }
+
+  /*
+    Lo que queda es la tarea que le quitaron, en su andén. La cola se la guarda para otro a
+    propósito —quien la devolvió es quien no la pudo hacer—, y ahora sí es verdad que si nadie
+    más puede hacerla le vuelve a caer: ya sabemos que el andén no la va a parar.
+  */
+  const ajenas = deMiAnden.filter((t) => !t.devuelta_por_mi)
   if (ajenas.length === 0) {
     return `Lo que queda por ${oficio} es la tarea que te quitaron, y la cola se la está guardando para otro. Si nadie más puede hacerla, te vuelve a caer.`
   }
 
   /*
-    Del flujo y de su equipo, y aun así la cola no suelta nada: lo que queda es de otro andén.
-
-    Y estos dos mensajes mandaban a buscar al jefe para dos cosas que la persona hace sola. El
-    de la máquina estaba mal desde siempre —`cambiar_equipo` no pide rango— y el del andén se
-    quedó mal con la 0120, que le dio a cada quien su propio selector. Son los dos mensajes que
-    salen justo cuando alguien está parado sin trabajo: mandarlo a caminar a buscar al jefe
-    cuando la salida son dos toques en su teléfono es el peor momento para equivocarse.
+    Queda algo que pasa todos los filtros de la cola y aun así no le cayó: entre que preguntó
+    y que miramos, se lo llevó otro. No hay nada que explicarle ni nadie a quien buscar.
   */
-  return `Queda trabajo por ${oficio}, pero no en tu andén. Si tienes que atender otro, cámbiate de andén en Disponibilidad.`
+  return `Queda trabajo por ${oficio} y es tuyo, pero alguien se adelantó. Vuelve a pedirlo.`
 }

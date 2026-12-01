@@ -874,6 +874,33 @@ check(
   'la tarea vuelve libre a la cola del anden que deja, no se va con la persona',
 )
 
+// Y la cola lo dice, que es lo que le faltaba a la pantalla para explicar por que no le cae
+// nada: sin esto, «no en tu anden» era lo que se contestaba cuando no quedaba otra cosa que
+// decir, y acababa saliendo tambien cuando el motivo era otro.
+const fuera = await one(`select en_mi_anden from task_queue where id = $1`, [tareaAnden])
+check(fuera.en_mi_anden === false, 'la cola dice que esa tarea es de un anden que no es el suyo')
+
+await one(`select * from cambiar_anden($1)`, [unAnden])
+const dentro = await one(`select en_mi_anden from task_queue where id = $1`, [tareaAnden])
+check(dentro.en_mi_anden === true, 'y que si lo es en cuanto se para en el')
+
+// Contar no es de ningun anden: no se mueve nada entre el anden y el almacen.
+await db.query(`update task set type = 'COUNT' where id = $1`, [tareaAnden])
+await one(`select * from cambiar_anden($1)`, [otroAnden])
+const contar = await one(`select en_mi_anden from task_queue where id = $1`, [tareaAnden])
+check(contar.en_mi_anden === true, 'un conteo le toca este donde este parado')
+await db.query(`update task set type = 'PUTAWAY' where id = $1`, [tareaAnden])
+
+// Y al que no esta parado en ningun anden le vale toda la bodega.
+const { id: enNinguno } = await one(
+  `insert into auth.users (email) values ('suelto@ejemplo.test') returning id`,
+)
+const todaLaBodega = await one(
+  `select es_del_anden_de($1, 'PUTAWAY', $2, $3) as si`,
+  [enNinguno, posAnden, destino],
+)
+check(todaLaBodega.si === true, 'y al que no esta parado en ninguno le vale cualquiera')
+
 // Y la guarda que faltaba: con algo empezado no se mueve nadie, ni el mismo ni el jefe.
 await db.query(
   `update task set status = 'IN_PROGRESS', assigned_to = $1, assigned_at = now(),

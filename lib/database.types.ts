@@ -4541,6 +4541,7 @@ export type Database = {
           de_mi_equipo: boolean | null
           de_mi_flujo: boolean | null
           devuelta_por_mi: boolean | null
+          en_mi_anden: boolean | null
           flow: string | null
           from_location_id: string | null
           id: string | null
@@ -4559,6 +4560,7 @@ export type Database = {
           de_mi_equipo?: never
           de_mi_flujo?: never
           devuelta_por_mi?: never
+          en_mi_anden?: never
           flow?: string | null
           from_location_id?: string | null
           id?: string | null
@@ -4576,6 +4578,7 @@ export type Database = {
           de_mi_equipo?: never
           de_mi_flujo?: never
           devuelta_por_mi?: never
+          en_mi_anden?: never
           flow?: string | null
           from_location_id?: string | null
           id?: string | null
@@ -5431,6 +5434,15 @@ export type Database = {
         }[]
       }
       es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
+      es_del_anden_de: {
+        Args: {
+          p_from: string
+          p_profile_id: string
+          p_to: string
+          p_type: Database["public"]["Enums"]["task_type"]
+        }
+        Returns: boolean
+      }
       es_rol_de_trabajo: {
         Args: { p_rol: Database["public"]["Enums"]["user_role"] }
         Returns: boolean
@@ -6016,6 +6028,7 @@ export type Database = {
           sku: string
         }[]
       }
+      reserva_de_hueco: { Args: never; Returns: string }
       rol_asignable: {
         Args: { p_role: Database["public"]["Enums"]["user_role"] }
         Returns: boolean
