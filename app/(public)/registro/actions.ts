@@ -6,10 +6,17 @@ import { createSupabaseAdminClient } from '@/lib/supabase/admin'
 export type RegistroState = { error: string | null; listo: boolean }
 
 const RegistroSchema = z.object({
-  nombre: z.string().trim().min(5, 'Escribe tu nombre completo.').max(120),
-  identidad: z.string().trim().min(3, 'Escribe tu número de identidad.').max(30),
-  email: z.email('Correo inválido.').max(160),
-  password: z.string().min(12, 'La contraseña necesita al menos 12 caracteres.').max(128),
+  nombre: z.string().trim().min(5, 'Escribe tu nombre completo.').max(120, 'Ese nombre es demasiado largo.'),
+  identidad: z
+    .string()
+    .trim()
+    .min(3, 'Escribe tu número de identidad.')
+    .max(30, 'Ese número de identidad es demasiado largo.'),
+  email: z.email('Correo inválido.').max(160, 'Ese correo es demasiado largo.'),
+  password: z
+    .string()
+    .min(12, 'La contraseña necesita al menos 12 caracteres.')
+    .max(128, 'La contraseña es demasiado larga.'),
 })
 
 /**

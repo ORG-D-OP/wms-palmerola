@@ -33,7 +33,11 @@ function fallo(error: { code?: string; message: string }): Fail {
   return { ok: false, error: toErrorResponse(error).body.error }
 }
 
-const Codigo = z.string().trim().min(2).max(40)
+const Codigo = z
+  .string()
+  .trim()
+  .min(2, 'Ese código viene a medias: escanéalo otra vez.')
+  .max(40, 'Eso es muy largo para ser un código: escanéalo otra vez.')
 
 /** Qué producto tengo en la mano, qué hay cargado de él y dónde debería ir este pallet. */
 export async function identificar(
@@ -75,11 +79,13 @@ export async function identificar(
 
 const Carga = z.object({
   codigo: Codigo,
-  cases: z.coerce.number().positive('Escribe cuántas cajas hay.'),
-  posicion: z.string().trim().min(2, 'Escanea la posición.').max(32),
-  lot: z.string().trim().min(1, 'Escribe el lote.').max(40),
+  cases: z.coerce
+    .number({ message: 'Escribe cuántas cajas hay, en números.' })
+    .positive('Escribe cuántas cajas hay.'),
+  posicion: z.string().trim().min(2, 'Escanea la posición.').max(32, 'Eso no es una posición.'),
+  lot: z.string().trim().min(1, 'Escribe el lote.').max(40, 'Ese lote es demasiado largo: revísalo.'),
   expiry: z.string().date('Escribe el vencimiento.'),
-  palletCode: z.string().trim().max(40).optional(),
+  palletCode: z.string().trim().max(40, 'Eso es muy largo para ser una matrícula.').optional(),
 })
 
 export async function cargar(
