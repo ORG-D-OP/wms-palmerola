@@ -91,6 +91,17 @@ const TODOS = [
     grupo: 'operacion',
   },
   {
+    href: '/devoluciones',
+    label: 'Devoluciones',
+    icon: 'assignment_return',
+    // El permiso es el de recibirlas, que es lo que se hace en el andén; la hoja de evaluación
+    // que trae la misma pantalla se la guarda para el jefe. Sin `viaje`: el que las recibe no
+    // se mueve del andén, y el que las evalúa tampoco carga el pallet.
+    permiso: 'devoluciones:registrar',
+    movil: false,
+    grupo: 'operacion',
+  },
+  {
     href: '/reordenar',
     label: 'Reordenar',
     icon: 'swap_horiz',

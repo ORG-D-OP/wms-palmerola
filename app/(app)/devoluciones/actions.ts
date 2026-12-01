@@ -1,0 +1,164 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { z } from 'zod'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { requirePermission } from '@/lib/auth/session'
+import { toErrorResponse } from '@/lib/errors'
+
+export type Recibida = {
+  sku: string
+  nombre: string
+  cantidad: number
+  motivo: string
+  jaula: string
+}
+
+export type Resuelta = {
+  sku: string
+  nombre: string
+  cantidad: number
+  destino: string
+  /** A dónde fue, o «fuera del inventario» cuando se desguazó. */
+  a: string
+}
+
+type Fail = { ok: false; error: string }
+
+function fallo(error: { code?: string; message: string }): Fail {
+  if (error.code === 'P0001' || error.code === '23514') return { ok: false, error: error.message }
+  return { ok: false, error: toErrorResponse(error).body.error }
+}
+
+const Codigo = z
+  .string()
+  .trim()
+  .min(3, 'Ese código viene a medias: escanéalo otra vez.')
+  .max(64, 'Eso es muy largo para ser un código de producto.')
+
+const Cajas = z.coerce
+  .number({ message: 'Di cuántas cajas volvieron.' })
+  .positive('Las cajas que volvieron son más de cero.')
+  .max(9999, 'Eso son demasiadas cajas para una devolución.')
+
+const Motivo = z
+  .string()
+  .trim()
+  .min(1, 'Escoge por qué vuelve ese producto.')
+  .max(40, 'Ese no es un motivo de la lista.')
+
+const Lote = z.string().trim().max(32, 'El lote no es tan largo.').optional()
+
+const Vence = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'El vencimiento va como lo pide el campo: año, mes y día.')
+  .optional()
+
+const Nota = z.string().trim().max(500, 'Más corto: con una línea se entiende.').optional()
+
+const Vuelta = z.object({
+  codigo: Codigo,
+  cajas: Cajas,
+  motivo: Motivo,
+  lote: Lote,
+  vence: Vence,
+  nota: Nota,
+})
+
+/** Recibirla en el andén: entra a la jaula y se queda ahí hasta que alguien la mire. */
+export async function registrar(
+  datos: z.input<typeof Vuelta>,
+): Promise<{ ok: true; recibida: Recibida } | Fail> {
+  await requirePermission('devoluciones:registrar')
+
+  const parsed = Vuelta.safeParse(datos)
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Revisa los datos.' }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
+    .rpc('registrar_devolucion', {
+      p_codigo: parsed.data.codigo,
+      p_cajas: parsed.data.cajas,
+      p_motivo: parsed.data.motivo,
+      p_lote: parsed.data.lote || undefined,
+      p_vence: parsed.data.vence || undefined,
+      p_nota: parsed.data.nota || undefined,
+    })
+    .single()
+
+  if (error) return fallo(error)
+  if (!data) return { ok: false, error: 'No se pudo recibir esa devolución.' }
+
+  revalidatePath('/devoluciones')
+
+  return {
+    ok: true,
+    recibida: {
+      sku: data.sku ?? '',
+      nombre: data.nombre ?? '',
+      cantidad: Number(data.cantidad ?? 0),
+      motivo: data.motivo ?? '',
+      jaula: data.jaula ?? '',
+    },
+  }
+}
+
+/**
+ * A dónde se manda al evaluarla. Van sueltos y no como enum de zod porque en la base son un
+ * `check` sobre texto, no un tipo: así el error lo da esta línea y no un 500 de Postgres.
+ */
+const Destino = z
+  .string()
+  .trim()
+  .refine(
+    (d) => ['PICKING', 'ALMACEN', 'CALIDAD', 'DESGUACE'].includes(d),
+    'Ese no es un destino de la lista.',
+  )
+
+const Evaluacion = z.object({
+  id: z.string().uuid('Esa devolución ya no está en la jaula.'),
+  posicion: Codigo.optional(),
+  destino: Destino.optional(),
+  nota: Nota,
+})
+
+/** Sacarla de la jaula: a picking, al almacén, a calidad o al desguace. */
+export async function resolver(
+  datos: z.input<typeof Evaluacion>,
+): Promise<{ ok: true; resuelta: Resuelta } | Fail> {
+  await requirePermission('devoluciones:resolver')
+
+  const parsed = Evaluacion.safeParse(datos)
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Revisa los datos.' }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
+    .rpc('resolver_devolucion', {
+      p_id: parsed.data.id,
+      p_posicion: parsed.data.posicion || undefined,
+      p_cambiar_a: parsed.data.destino || undefined,
+      p_nota: parsed.data.nota || undefined,
+    })
+    .single()
+
+  if (error) return fallo(error)
+  if (!data) return { ok: false, error: 'No se pudo resolver esa devolución.' }
+
+  revalidatePath('/devoluciones')
+
+  return {
+    ok: true,
+    resuelta: {
+      sku: data.sku ?? '',
+      nombre: data.nombre ?? '',
+      cantidad: Number(data.cantidad ?? 0),
+      destino: data.destino ?? '',
+      a: data.a ?? '',
+    },
+  }
+}
