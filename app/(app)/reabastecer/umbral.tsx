@@ -3,23 +3,41 @@
 import { useActionState } from 'react'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { BOTON_SUAVE, CAMPO_SIN_ANCHO, ETIQUETA } from '@/components/ui/campos'
-import { ajustarAviso } from './actions'
+import { ajustarAviso, ajustarConsolidacion } from './actions'
 
 /**
- * El listón del aviso.
+ * Los dos listones, que son dos cosas distintas y por eso son dos números:
  *
- * Es un dato del área y no un número escondido en el código porque la bodega todavía no sabe
- * a qué altura le sirve: se empieza en la mitad y el jefe lo mueve según cómo le vaya.
+ * - **Avisar** es «esta cara se está quedando corta». Sale en la lista y nada más.
+ * - **Mandar** es «ya cabe el pallet nuevo», porque lo que queda se le sube encima. Más
+ *   arriba de eso no hay tarea que mandar: hay que esperar a que la cara baje.
+ *
+ * Son datos del área y no números escondidos en el código porque la bodega todavía no sabe a
+ * qué altura le sirven: se empieza donde él dijo y el jefe los mueve según cómo le vaya.
  */
-export function Umbral({ area, pct }: { area: string; pct: number }) {
-  const [estado, guardar, pending] = useActionState(ajustarAviso, null)
+export function Umbral({
+  area,
+  pct,
+  cual,
+}: {
+  area: string
+  pct: number
+  cual: 'aviso' | 'consolidacion'
+}) {
+  const esAviso = cual === 'aviso'
+  const [estado, guardar, pending] = useActionState(
+    esAviso ? ajustarAviso : ajustarConsolidacion,
+    null,
+  )
 
   return (
     <form action={guardar} className="flex flex-col gap-3 rounded-2xl border border-borde p-4">
       <input type="hidden" name="area" value={area} />
       <div className="flex items-end gap-3">
         <label className="flex flex-col gap-1.5">
-          <span className={ETIQUETA}>Avisar por debajo de</span>
+          <span className={ETIQUETA}>
+            {esAviso ? 'Avisar por debajo de' : 'Mandar pallet por debajo de'}
+          </span>
           <div className="flex items-center gap-2">
             <input
               name="pct"
@@ -38,7 +56,12 @@ export function Umbral({ area, pct }: { area: string; pct: number }) {
           {pending ? 'Guardando...' : 'Cambiar'}
         </button>
       </div>
-      {estado?.ok ? <Logro>El aviso queda en {estado.pct}%.</Logro> : null}
+      <p className="text-sm text-azul/60">
+        {esAviso
+          ? 'Por debajo de aquí la cara sale en la lista.'
+          : 'Por debajo de aquí lo que le queda cabe encima del pallet nuevo, así que ya se puede mandar la tarea.'}
+      </p>
+      {estado?.ok ? <Logro>Queda en {estado.pct}%.</Logro> : null}
       {estado && !estado.ok ? <Aviso>{estado.error}</Aviso> : null}
     </form>
   )
