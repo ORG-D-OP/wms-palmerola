@@ -10,9 +10,11 @@ import { FaltaDecirQueEs } from './clase'
 import {
   abrirSinAviso,
   buscarIngreso,
+  camionesDelAnden,
   cerrarIngreso,
   corregirRecibo,
   recibirPallet,
+  type Abierto,
   type Documento,
   type Recibido,
 } from './actions'
@@ -84,15 +86,6 @@ function PideAnden({
   )
 }
 
-/** Un camión que está abierto ahora mismo, de quien sea. */
-export type Abierto = {
-  pedido: string
-  anden: string | null
-  pallets: number
-  recibidos: number
-  sinAviso: boolean
-}
-
 export function IngresoForm({
   docks,
   anden,
@@ -109,9 +102,9 @@ export function IngresoForm({
   /** El camión que se está descargando en su andén, traído ya por el servidor. */
   abierto: Documento | null
   /**
-   * Los que están a medias en toda la bodega. La pantalla enseña **los del andén que tiene
-   * puesto**: el camión es del andén, así que el que se para ahí retoma lo que haya, lo
-   * hubiera abierto él o el compañero que se fue a almorzar.
+   * Los camiones abiertos del andén con el que arranca la pantalla. El camión es del andén,
+   * así que el que se para ahí retoma lo que haya, lo hubiera abierto él o el compañero que se
+   * fue a almorzar. Quien escoge otro andén recibe la lista de ése, pedida al servidor.
    */
   abiertos: Abierto[]
   /**
@@ -134,6 +127,7 @@ export function IngresoForm({
       '',
   )
   const [movido, setMovido] = useState<{ anden: string; liberadas: number } | null>(null)
+  const [delAnden, setDelAnden] = useState(abiertos)
   const [doc, setDoc] = useState<Documento | null>(abierto)
   const [ultimo, setUltimo] = useState<Recibido | null>(null)
   const [verLista, setVerLista] = useState(false)
@@ -148,14 +142,34 @@ export function IngresoForm({
 
   const dock = docks.find((d) => d.id === dockId) ?? null
 
+  /**
+   * Los camiones de este andén y de ningún otro: el camión es del andén, no de quien lo abrió.
+   *
+   * La lista la arma el servidor. Antes bajaban los de toda la bodega y la pantalla se quedaba
+   * con los suyos, que funcionaba mientras fueran pocos; pero quien corta cuando dejan de
+   * serlo es PostgREST, en mil filas y sin avisar, y lo que se quede fuera no lo echa de menos
+   * nadie.
+   */
+  const verAnden = (code: string | undefined) => {
+    setDelAnden([])
+    if (!code) return
+    startTransition(async () => setDelAnden(await camionesDelAnden(code)))
+  }
+
   const escogerAnden = (id: string) => {
     setDockId(id)
     setMovido(null)
     setError(null)
+    verAnden(docks.find((d) => d.id === id)?.code)
   }
 
-  // Los camiones de este andén y de ningún otro: el camión es del andén, no de quien lo abrió.
-  const delAnden = dock ? abiertos.filter((a) => a.anden === dock.code) : []
+  /** Volver a la pantalla de escaneo, con la lista del andén al día. */
+  const soltarDocumento = () => {
+    setDoc(null)
+    setUltimo(null)
+    setError(null)
+    verAnden(dock?.code)
+  }
 
   /**
    * Pararse en el andén que se acaba de escoger.
@@ -188,6 +202,7 @@ export function IngresoForm({
       const res = await abrirSinAviso({
         origen: String(datos.get('origen') ?? ''),
         nota: String(datos.get('nota') ?? ''),
+        dockLocationId: dockId,
       })
       if (!res.ok) return setError(res.error)
       setAbriendoCiego(false)
@@ -210,8 +225,7 @@ export function IngresoForm({
       setCerrando(false)
       if (!res.ok) return setError(res.error)
       setCerrandoCorto(false)
-      setDoc(null)
-      setUltimo(null)
+      soltarDocumento()
     })
   }
 
@@ -421,11 +435,7 @@ export function IngresoForm({
           </p>
           <button
             type="button"
-            onClick={() => {
-              setDoc(null)
-              setUltimo(null)
-              setError(null)
-            }}
+            onClick={soltarDocumento}
             className="text-sm underline underline-offset-4"
           >
             {/*
@@ -683,14 +693,7 @@ export function IngresoForm({
             {doc.pallets === 1 ? 'El' : 'Los'} {plural(doc.pallets, 'pallet', 'pallets')} del pedido{' '}
             {doc.pedido} {doc.pallets === 1 ? 'está recibido' : 'están recibidos'}.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setDoc(null)
-              setUltimo(null)
-            }}
-            className={BOTON_SUAVE}
-          >
+          <button type="button" onClick={soltarDocumento} className={BOTON_SUAVE}>
             Abrir otro pedido
           </button>
         </div>

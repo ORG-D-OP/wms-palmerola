@@ -62,20 +62,47 @@ const { id: anden } = await one(`select location_id as id from anden_de_recibo o
 // --- abrir -------------------------------------------------------------------------------
 
 await como(operario)
-const sinPermiso = await falla(`select abrir_ingreso_sin_aviso('Planta Choloma')`)
+const sinPermiso = await falla(`select abrir_ingreso_sin_aviso('Planta Choloma', null, '${anden}')`)
 check(sinPermiso?.includes('permiso'), 'un auxiliar no abre un ingreso sin aviso')
 
 await como(jefe)
 const doc = await one(
-  `select * from abrir_ingreso_sin_aviso('Planta Choloma', 'Avisaron por correo')`,
+  `select * from abrir_ingreso_sin_aviso('Planta Choloma', 'Avisaron por correo', '${anden}')`,
 )
 check(doc.sin_aviso === true, 'el documento queda marcado como abierto por la bodega')
 check(doc.pedido.startsWith('SA-'), 'el codigo se ve distinto a un pedido de SAP')
 check(doc.status === 'ARRIVED', 'arranca en ARRIVED: el camion esta ahi pero no se ha bajado nada')
 check(doc.nota === 'Avisaron por correo', 'la nota del chequeador queda guardada')
 
-const otro = await one(`select * from abrir_ingreso_sin_aviso(null)`)
+const otro = await one(`select * from abrir_ingreso_sin_aviso(null, null, '${anden}')`)
 check(otro.pedido !== doc.pedido, 'dos ingresos del mismo dia no chocan de codigo')
+
+// El anden entra al abrir, no se espera al primer pallet. Sin el, el camion recien abierto no
+// sale en ninguna lista: esta en ARRIVED, que no es RECEIVING, y no tiene pallets por los que
+// encontrarlo. Asi se quedaron cinco colgados en la base al quitar «Camiones anunciados».
+const puesto = await one(
+  `select dd.code from inbound_doc d join dock_door dd on dd.id = d.dock_door_id
+   where d.pedido = $1`,
+  [doc.pedido],
+)
+check(puesto !== undefined, 'el camion sin aviso nace con su anden puesto')
+
+const sinAnden = await falla(`select abrir_ingreso_sin_aviso('Planta Choloma')`)
+check(sinAnden?.includes('andén'), 'y sin anden no se abre: la regla vive en la base')
+
+const enLista = await one(`select * from ingresos_abiertos where pedido = $1`, [doc.pedido])
+check(enLista?.anden === puesto.code, 'y sale en la lista de su anden con cero pallets bajados')
+
+// Los que se quedaron sin anden —los cinco que dejo colgados el PR 114— se tienen que poder
+// recuperar: salen en la lista de cualquier anden, porque no estan en ninguno, hasta que
+// alguien los abra y los cierre.
+await db.query(`update inbound_doc set dock_door_id = null where pedido = $1`, [otro.pedido])
+const huerfano = await one(`select * from ingresos_abiertos where pedido = $1`, [otro.pedido])
+check(huerfano?.pedido === otro.pedido, 'un sin aviso sin anden sigue saliendo en la lista')
+await db.query(`update inbound_doc set dock_door_id = $2 where pedido = $1`, [
+  otro.pedido,
+  (await one(`select dock_door_id as id from anden_de_recibo where location_id = $1`, [anden])).id,
+])
 
 // --- que producto tengo en la mano -------------------------------------------------------
 
@@ -284,7 +311,7 @@ check(yaNo.rows.length === 0, 'y sale de la lista de abiertos')
 // completos de un producto. Cada producto sale como su propio pallet, colgando de la etiqueta
 // que de verdad venia en el camion.
 
-const mix = await one(`select * from abrir_ingreso_sin_aviso('Planta Choloma', 'Vino mixto')`)
+const mix = await one(`select * from abrir_ingreso_sin_aviso('Planta Choloma', 'Vino mixto', '${anden}')`)
 const mixto = (productos, pallet = null) =>
   db.query(`select * from recibir_mixto($1, $2::jsonb, $3, $4)`, [
     mix.pedido,
