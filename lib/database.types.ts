@@ -23,6 +23,7 @@ export type Database = {
           stock_id: string
           task_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -132,6 +133,7 @@ export type Database = {
           site_id: string
           type_code: string
         }
+        ComputedFields: never
         Insert: {
           barcode?: string | null
           code: string
@@ -182,6 +184,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           is_active?: boolean
@@ -211,6 +214,7 @@ export type Database = {
           record_id: string
           table_name: string
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_id?: string | null
@@ -244,6 +248,7 @@ export type Database = {
           verified_at: string | null
           verified_by: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -280,6 +285,7 @@ export type Database = {
           is_returnable: boolean
           name: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           is_returnable?: boolean
@@ -299,6 +305,7 @@ export type Database = {
           kind: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           codigo: string
           huella: string
@@ -315,7 +322,7 @@ export type Database = {
       }
       carga_sap: {
         Row: {
-          detail: Json
+          detail: NonNullable<Json>
           file_name: string
           id: string
           kind: string
@@ -323,8 +330,9 @@ export type Database = {
           uploaded_at: string
           uploaded_by: string | null
         }
+        ComputedFields: never
         Insert: {
-          detail?: Json
+          detail?: NonNullable<Json>
           file_name: string
           id?: string
           kind: string
@@ -333,7 +341,7 @@ export type Database = {
           uploaded_by?: string | null
         }
         Update: {
-          detail?: Json
+          detail?: NonNullable<Json>
           file_name?: string
           id?: string
           kind?: string
@@ -365,6 +373,7 @@ export type Database = {
           email: string
           nota: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -390,6 +399,7 @@ export type Database = {
           purpose_code: string | null
           site_id: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           coord_x?: number | null
@@ -435,6 +445,7 @@ export type Database = {
           receives_trucks: boolean
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           direction: Database["public"]["Enums"]["dock_direction"]
@@ -458,6 +469,7 @@ export type Database = {
           is_active: boolean
           type_code: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           id?: string
@@ -488,6 +500,7 @@ export type Database = {
           min_level: number
           name: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           is_active?: boolean
@@ -524,6 +537,7 @@ export type Database = {
           transporte: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cajas_sap?: number | null
           cierre_nota?: string | null
@@ -596,6 +610,7 @@ export type Database = {
           product_id: string
           qty_cases: number
         }
+        ComputedFields: never
         Insert: {
           doc_id: string
           expiry_date?: string | null
@@ -680,6 +695,7 @@ export type Database = {
           received_cases: number | null
           received_lpn_id: string | null
         }
+        ComputedFields: never
         Insert: {
           doc_id: string
           expiry_date?: string | null
@@ -787,6 +803,7 @@ export type Database = {
           id: string
           zone_id: string
         }
+        ComputedFields: never
         Insert: {
           aisle_code?: string | null
           code: string
@@ -839,10 +856,11 @@ export type Database = {
           updated_at: string
           usage_code: string
         }
+        ComputedFields: never
         Insert: {
           barcode: string
           bay?: number | null
-          carril?: string | null
+          carril?: never
           code: string
           coord_x?: number | null
           coord_y?: number | null
@@ -869,7 +887,7 @@ export type Database = {
         Update: {
           barcode?: string
           bay?: number | null
-          carril?: string | null
+          carril?: never
           code?: string
           coord_x?: number | null
           coord_y?: number | null
@@ -966,6 +984,7 @@ export type Database = {
           valid_from: string
           valid_to: string | null
         }
+        ComputedFields: never
         Insert: {
           area_id: string
           location_id: string
@@ -1044,6 +1063,7 @@ export type Database = {
           valid_from: string
           valid_to: string | null
         }
+        ComputedFields: never
         Insert: {
           location_id: string
           tag_id: string
@@ -1123,6 +1143,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           holds_product?: boolean
@@ -1150,6 +1171,7 @@ export type Database = {
           source: string
           status: Database["public"]["Enums"]["lpn_status"]
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -1206,6 +1228,7 @@ export type Database = {
           product_id: string
           qty_base: number
         }
+        ComputedFields: never
         Insert: {
           checked_at?: string | null
           checked_by?: string | null
@@ -1300,6 +1323,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           name: string
@@ -1328,6 +1352,7 @@ export type Database = {
           qty_base_units: number
           width_mm: number | null
         }
+        ComputedFields: never
         Insert: {
           box_type_code?: string | null
           code: Database["public"]["Enums"]["packaging_code"]
@@ -1410,6 +1435,7 @@ export type Database = {
           total_height_mm: number | null
           total_weight_kg: number | null
         }
+        ComputedFields: never
         Insert: {
           allows_stacking?: boolean
           cases_per_layer?: number | null
@@ -1483,6 +1509,7 @@ export type Database = {
           tare_weight_g: number
           width_mm: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           height_mm: number
@@ -1513,6 +1540,7 @@ export type Database = {
           titulo: string
           zpl: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1590,6 +1618,7 @@ export type Database = {
           variant: string | null
           weight_category: Database["public"]["Enums"]["weight_category"] | null
         }
+        ComputedFields: never
         Insert: {
           base_code?: string | null
           base_uom: string
@@ -1692,6 +1721,7 @@ export type Database = {
           name: string
           parent_id: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           id?: string
@@ -1728,6 +1758,7 @@ export type Database = {
           year: number
           zona: string
         }
+        ComputedFields: never
         Insert: {
           cases: number
           cases_per_pallet?: number | null
@@ -1796,6 +1827,7 @@ export type Database = {
           source: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           assessed_at?: string | null
           has_expiry?: boolean
@@ -1854,6 +1886,7 @@ export type Database = {
           name: string
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           code: string
           is_active?: boolean
@@ -1881,6 +1914,7 @@ export type Database = {
           roles_extra: Database["public"]["Enums"]["user_role"][]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -1923,6 +1957,7 @@ export type Database = {
           sap_code: string | null
           sort_order: number
         }
+        ComputedFields: never
         Insert: {
           affects_inventory?: boolean
           category: Database["public"]["Enums"]["reason_category"]
@@ -1961,6 +1996,7 @@ export type Database = {
           qty: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           location_id: string
           qty?: number
@@ -2033,6 +2069,7 @@ export type Database = {
           occurred_at: string
           qty_after: number
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           delta: number
@@ -2120,6 +2157,7 @@ export type Database = {
           transporte: string | null
           wave_id: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -2213,6 +2251,7 @@ export type Database = {
           uom: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           almacen?: string | null
           blocked_base?: number
@@ -2289,6 +2328,7 @@ export type Database = {
           started_at: string
           working_role: Database["public"]["Enums"]["user_role"] | null
         }
+        ComputedFields: never
         Insert: {
           auto_closed?: boolean
           dock_door_id?: string | null
@@ -2386,6 +2426,7 @@ export type Database = {
           sku: string | null
           vence: string | null
         }
+        ComputedFields: never
         Insert: {
           apilado?: number | null
           base_pallet?: number | null
@@ -2436,6 +2477,7 @@ export type Database = {
           segrega_no_alimento: boolean
           time_zone: string
         }
+        ComputedFields: never
         Insert: {
           abc_a_pct?: number
           abc_b_pct?: number
@@ -2480,6 +2522,7 @@ export type Database = {
           qty_base: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           expiry_date?: string | null
           id?: string
@@ -2619,6 +2662,7 @@ export type Database = {
           qty_found: number
           task_id: string | null
         }
+        ComputedFields: never
         Insert: {
           counted_at?: string
           counted_by?: string | null
@@ -2830,6 +2874,7 @@ export type Database = {
           to_location_id: string | null
           type: Database["public"]["Enums"]["movement_type"]
         }
+        ComputedFields: never
         Insert: {
           actor_id?: string | null
           detached?: boolean | null
@@ -2993,6 +3038,13 @@ export type Database = {
             foreignKeyName: "stock_movement_reason_code_fkey"
             columns: ["reason_code"]
             isOneToOne: false
+            referencedRelation: "motivo_de_desguace"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "stock_movement_reason_code_fkey"
+            columns: ["reason_code"]
+            isOneToOne: false
             referencedRelation: "reason_code"
             referencedColumns: ["code"]
           },
@@ -3055,6 +3107,7 @@ export type Database = {
           kind: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           id?: string
@@ -3080,6 +3133,7 @@ export type Database = {
           razon: string
           task_id: string
         }
+        ComputedFields: never
         Insert: {
           de_quien?: string | null
           id?: never
@@ -3173,6 +3227,7 @@ export type Database = {
           wave_id: string | null
           zone_id: string | null
         }
+        ComputedFields: never
         Insert: {
           assigned_at?: string | null
           assigned_to?: string | null
@@ -3398,6 +3453,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["uom_kind"]
           name: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           kind: Database["public"]["Enums"]["uom_kind"]
@@ -3418,6 +3474,7 @@ export type Database = {
           dock_door_id: string | null
           id: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -3465,6 +3522,7 @@ export type Database = {
           name: string
           site_id: string
         }
+        ComputedFields: never
         Insert: {
           abc_class?: Database["public"]["Enums"]["abc_class"] | null
           code: string
@@ -3505,6 +3563,7 @@ export type Database = {
           source: string | null
           zone_id: string
         }
+        ComputedFields: never
         Insert: {
           aisle_width_mm?: number | null
           bays: number
@@ -3551,6 +3610,7 @@ export type Database = {
           oficio: string | null
           oficio_code: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       anden_de_recibo: {
@@ -3561,6 +3621,7 @@ export type Database = {
           oficio: string | null
           oficio_code: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       apilado_en_piso: {
@@ -3570,6 +3631,7 @@ export type Database = {
           niveles: number | null
           sku: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       area_occupancy: {
@@ -3580,6 +3642,7 @@ export type Database = {
           ocupadas: number | null
           total: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       barcode_conflict: {
@@ -3588,6 +3651,7 @@ export type Database = {
           code: string | null
           productos: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       carga_por_anden: {
@@ -3599,6 +3663,7 @@ export type Database = {
           libres: number | null
           personas: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       conteos_pendientes: {
@@ -3613,6 +3678,7 @@ export type Database = {
           task_id: string | null
           zona: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       despacho_progreso: {
@@ -3630,6 +3696,7 @@ export type Database = {
           surtido: number | null
           transporte: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       disponibles: {
@@ -3647,6 +3714,7 @@ export type Database = {
           roles_extra: Database["public"]["Enums"]["user_role"][] | null
           started_at: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       en_calidad: {
@@ -3662,6 +3730,7 @@ export type Database = {
           quien: string | null
           sku: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       estiba_vs_capacidad: {
@@ -3673,6 +3742,7 @@ export type Database = {
           productos: number | null
           zona: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       etiqueta_de_pallet: {
@@ -3686,6 +3756,7 @@ export type Database = {
           qty_base: number | null
           sku: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       guardado_sin_hacer: {
@@ -3701,6 +3772,7 @@ export type Database = {
           sku: string | null
           task_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       inbound_detail: {
@@ -3721,6 +3793,7 @@ export type Database = {
           sku: string | null
           tipo_caja: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "inbound_pallet_doc_id_fkey"
@@ -3785,6 +3858,7 @@ export type Database = {
           sin_aviso: boolean | null
           status: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       inexactitud: {
@@ -3799,6 +3873,7 @@ export type Database = {
           unidades_de_diferencia: number | null
           unidades_esperadas: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       ingreso_abierto: {
@@ -3813,6 +3888,7 @@ export type Database = {
           pedido: string | null
           status: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       ingresos_abiertos: {
@@ -3825,6 +3901,7 @@ export type Database = {
           sin_aviso: boolean | null
           ultimo: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       inventario: {
@@ -3852,6 +3929,7 @@ export type Database = {
           zone_code: string | null
           zone_kind: Database["public"]["Enums"]["zone_type"] | null
         }
+        ComputedFields: never
         Relationships: []
       }
       kpi_andenes: {
@@ -3861,6 +3939,7 @@ export type Database = {
           pallets_recibidos: number | null
           profile_id: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       kpi_despacho_dia: {
@@ -3871,6 +3950,7 @@ export type Database = {
           dia: string | null
           lineas: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       kpi_dia: {
@@ -3888,6 +3968,7 @@ export type Database = {
           precision_pct: number | null
           tareas: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       kpi_tarea: {
@@ -3899,6 +3980,7 @@ export type Database = {
           minutos: number | null
           type: Database["public"]["Enums"]["task_type"] | null
         }
+        ComputedFields: never
         Relationships: []
       }
       kpi_turno_dia: {
@@ -3907,6 +3989,7 @@ export type Database = {
           horas: number | null
           profile_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "shift_assignment_profile_id_fkey"
@@ -3937,6 +4020,7 @@ export type Database = {
           started_at: string | null
           tipo_equipo: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "shift_assignment_profile_id_fkey"
@@ -3962,6 +4046,21 @@ export type Database = {
           requires_note: boolean | null
           sort_order: number | null
         }
+        ComputedFields: never
+        Insert: {
+          code?: string | null
+          description?: string | null
+          name?: string | null
+          requires_note?: boolean | null
+          sort_order?: number | null
+        }
+        Update: {
+          code?: string | null
+          description?: string | null
+          name?: string | null
+          requires_note?: boolean | null
+          sort_order?: number | null
+        }
         Relationships: []
       }
       picking_bajo: {
@@ -3978,6 +4077,7 @@ export type Database = {
           tope: number | null
           vence_origen: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       posicion_detalle: {
@@ -3996,6 +4096,7 @@ export type Database = {
           zone_code: string | null
           zone_kind: Database["public"]["Enums"]["zone_type"] | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "location_usage_code_fkey"
@@ -4011,6 +4112,7 @@ export type Database = {
           code: string | null
           estado: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       product_readiness: {
@@ -4035,6 +4137,7 @@ export type Database = {
           units_label: string | null
           variant: string | null
         }
+        ComputedFields: never
         Insert: {
           base_code?: string | null
           cajas_por_pallet?: never
@@ -4089,6 +4192,7 @@ export type Database = {
           product_id: string | null
           sku: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "product_forecast_product_id_fkey"
@@ -4139,6 +4243,7 @@ export type Database = {
           usage_code: string | null
           zone_code: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "location_usage_code_fkey"
@@ -4217,6 +4322,7 @@ export type Database = {
           sku: string | null
           task_id: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "stock_count_task_id_fkey"
@@ -4278,6 +4384,7 @@ export type Database = {
           usage_code: string | null
           uso: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "location_usage_code_fkey"
@@ -4301,6 +4408,7 @@ export type Database = {
           qty_base: number | null
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           expiry_date?: string | null
           id?: string | null
@@ -4444,6 +4552,7 @@ export type Database = {
           to_location_id: string | null
           type: Database["public"]["Enums"]["task_type"] | null
         }
+        ComputedFields: never
         Insert: {
           al_alcance?: never
           created_at?: string | null
@@ -4621,6 +4730,7 @@ export type Database = {
           viaje_min: number | null
           zone_id: string | null
         }
+        ComputedFields: never
         Insert: {
           assigned_to?: string | null
           ciclo_min?: never
@@ -4670,6 +4780,7 @@ export type Database = {
           type: Database["public"]["Enums"]["task_type"] | null
           vueltas: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       ultima_carga: {
@@ -4681,6 +4792,7 @@ export type Database = {
           rows_read: number | null
           uploaded_at: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       zone_occupancy: {
@@ -4690,6 +4802,7 @@ export type Database = {
           ocupadas: number | null
           total: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
@@ -4889,6 +5002,10 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      calidad_tiene_posiciones: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       cambiar_anden: {
         Args: { p_anden?: string }
         Returns: {
@@ -4940,7 +5057,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      calidad_tiene_posiciones: { Args: never; Returns: boolean }
       camion_completo: { Args: { p_order_id: string }; Returns: boolean }
       cancelar_guardado: {
         Args: { p_razon: string; p_task_id: string }
@@ -5052,8 +5168,11 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      cerrar_turno: { Args: never; Returns: number }
-      cerrar_turnos_vencidos: { Args: never; Returns: number }
+      cerrar_turno: { Args: Record<PropertyKey, never>; Returns: number }
+      cerrar_turnos_vencidos: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       claim_next_task: {
         Args: {
           p_types?: Database["public"]["Enums"]["task_type"][]
@@ -5204,7 +5323,7 @@ export type Database = {
         Returns: number
       }
       current_role_name: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["user_role"]
       }
       dar_de_baja: {
@@ -5240,7 +5359,7 @@ export type Database = {
         Args: { p_forzar?: boolean; p_nota?: string; p_order_id: string }
         Returns: undefined
       }
-      despacho_en_curso: { Args: never; Returns: string }
+      despacho_en_curso: { Args: Record<PropertyKey, never>; Returns: string }
       destino_valido: {
         Args: { p_codigo: string }
         Returns: {
@@ -5292,7 +5411,10 @@ export type Database = {
         Args: { p_razon: string; p_task_id: string }
         Returns: undefined
       }
-      dias_antes_de_vencer: { Args: never; Returns: number }
+      dias_antes_de_vencer: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
       empezar_reabastecimiento: {
         Args: { p_origen: string; p_pallet?: string; p_task_id: string }
@@ -5312,7 +5434,10 @@ export type Database = {
         Args: { p_rol: Database["public"]["Enums"]["user_role"] }
         Returns: boolean
       }
-      espera_antes_de_cerrar: { Args: never; Returns: string }
+      espera_antes_de_cerrar: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       existencia_de: {
         Args: { p_texto: string }
         Returns: {
@@ -5348,7 +5473,7 @@ export type Database = {
       }
       falta_del_camion: { Args: { p_order_id: string }; Returns: number }
       faltante_de_despachos: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           camiones: number
           falta: number
@@ -5398,13 +5523,13 @@ export type Database = {
           sku: string
         }[]
       }
-      hoy_de_bodega: { Args: never; Returns: string }
+      hoy_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
       hueco_de_calidad: { Args: { p_product_id: string }; Returns: string }
       huellas_de: {
         Args: { p_codigos: string[]; p_kind: string }
         Returns: Json
       }
-      ingreso_en_curso: { Args: never; Returns: string }
+      ingreso_en_curso: { Args: Record<PropertyKey, never>; Returns: string }
       ingreso_por_codigo: { Args: { p_codigo: string }; Returns: string }
       iniciar_turno: {
         Args: {
@@ -5433,7 +5558,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      kpi_dias_atras: { Args: never; Returns: number }
+      kpi_dias_atras: { Args: Record<PropertyKey, never>; Returns: number }
       kpi_por_persona: {
         Args: { p_desde?: string; p_hasta?: string }
         Returns: {
@@ -5469,7 +5594,7 @@ export type Database = {
         }[]
       }
       listar_correos: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           created_at: string
           email: string
@@ -5478,7 +5603,7 @@ export type Database = {
         }[]
       }
       listar_personal: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           approved_at: string
           created_at: string
@@ -5500,6 +5625,10 @@ export type Database = {
           lpn_id: string
         }[]
       }
+      manda_sobre_personal: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       mandar_a_calidad: {
         Args: { p_codigo: string; p_nota: string; p_pallet?: string }
         Returns: {
@@ -5512,7 +5641,12 @@ export type Database = {
         }[]
       }
       mandar_al_desguace: {
-        Args: { p_codigo: string; p_motivo: string; p_nota?: string; p_pallet?: string }
+        Args: {
+          p_codigo: string
+          p_motivo: string
+          p_nota?: string
+          p_pallet?: string
+        }
         Returns: {
           cantidad: number
           de: string
@@ -5522,10 +5656,12 @@ export type Database = {
           sku: string
         }[]
       }
-      manda_sobre_personal: { Args: never; Returns: boolean }
       medianoche_de_su_dia: { Args: { p_momento: string }; Returns: string }
       nivel_minimo_de: { Args: { p_profile_id: string }; Returns: number }
-      pallets_de_carga_inicial: { Args: never; Returns: number }
+      pallets_de_carga_inicial: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       pallets_que_caben: {
         Args: { p_location_id: string; p_product_id: string }
         Returns: number
@@ -5560,7 +5696,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      planta: { Args: never; Returns: Json }
+      planta: { Args: Record<PropertyKey, never>; Returns: Json }
       poner_anden: {
         Args: { p_anden: string; p_order_id: string }
         Returns: undefined
@@ -5651,7 +5787,7 @@ export type Database = {
           sku: string
         }[]
       }
-      puede_cargar_sap: { Args: never; Returns: boolean }
+      puede_cargar_sap: { Args: Record<PropertyKey, never>; Returns: boolean }
       puede_trabajar_como: {
         Args: { p_role: Database["public"]["Enums"]["user_role"] }
         Returns: boolean
@@ -5701,7 +5837,7 @@ export type Database = {
         }
       }
       reanudar_turno: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           auto_closed: boolean
           dock_door_id: string | null
@@ -5867,7 +6003,7 @@ export type Database = {
         Returns: undefined
       }
       release_order: { Args: { p_order_id: string }; Returns: number }
-      reloj_de_bodega: { Args: never; Returns: string }
+      reloj_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
       reordenar: {
         Args: { p_destino: string; p_origen: string; p_pallet?: string }
         Returns: {
@@ -5888,12 +6024,22 @@ export type Database = {
         Returns: Database["public"]["Enums"]["user_role"]
       }
       roles_de_la_sesion: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["user_role"][]
       }
+      soltar_el_guardado: {
+        Args: { p_lpn_id: string; p_razon: string }
+        Returns: number
+      }
       soltar_lo_de: { Args: { p_profile_id: string }; Returns: number }
-      soltar_lo_no_empezado: { Args: never; Returns: number }
-      soltar_tareas_del_turno: { Args: never; Returns: number }
+      soltar_lo_no_empezado: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      soltar_tareas_del_turno: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       start_pick: {
         Args: { p_location_code: string; p_task_id: string }
         Returns: {
@@ -6019,7 +6165,7 @@ export type Database = {
         Args: { p_por_caja: number; p_qty: number }
         Returns: string
       }
-      tope_de_turno: { Args: never; Returns: string }
+      tope_de_turno: { Args: Record<PropertyKey, never>; Returns: string }
       trabajar_como: {
         Args: {
           p_rol: Database["public"]["Enums"]["user_role"]
@@ -6060,12 +6206,12 @@ export type Database = {
         }[]
       }
       verify_ledger: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           first_broken_id: number
         }[]
       }
-      zona_del_pronostico: { Args: never; Returns: string }
+      zona_del_pronostico: { Args: Record<PropertyKey, never>; Returns: string }
     }
     Enums: {
       abc_class: "A" | "B" | "C"
