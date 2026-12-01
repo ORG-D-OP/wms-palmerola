@@ -1,96 +1,116 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { plural } from '@/lib/plural'
 import { Aviso, Logro } from '@/components/ui/feedback'
-import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
-import { cambiarUso, moverArea } from './actions'
+import { BOTON, CAMPO, ETIQUETA } from '@/components/ui/campos'
+import { declarar } from './actions'
 
-export type Opcion = { code: string; name: string }
+export type Destino = { code: string; name: string; detalle: string; guardaProducto: boolean }
 
 /**
- * Los dos cambios que el jefe hace sobre un rango de posiciones ya visto: a qué área
- * pertenecen y para qué sirven. Los tres criterios del rango viajan ocultos, así que lo que se
- * cambia es exactamente lo que la pantalla acaba de contar.
+ * Para qué sirven las posiciones escogidas: una pregunta, una respuesta, un botón.
+ *
+ * Antes eran dos cambios ofrecidos a la vez sobre el mismo rango —«mover a un área» y
+ * «escoger un uso»— como si fueran independientes, y no lo son: el uso manda sobre el área,
+ * así que se podía dejar una posición en el área de calidad y con uso de pallets vacíos, que
+ * es decir las dos cosas y que valga la segunda. La lista de aquí es excluyente y escribe las
+ * dos columnas de una vez, de modo que esa combinación ya no se puede ni escribir.
+ *
+ * Los tres criterios del rango viajan ocultos, así que lo que se cambia es exactamente lo que
+ * la pantalla acaba de contar.
  */
-export function Cambios({
+export function Declarar({
   patron,
   zona,
   nivel,
-  areas,
-  usos,
+  cuantas,
+  ocupadas,
+  andenes,
+  destinos,
 }: {
   patron: string
   zona: string
   nivel: string
-  areas: Opcion[]
-  usos: Opcion[]
+  cuantas: number
+  ocupadas: number
+  andenes: string[]
+  destinos: Destino[]
 }) {
-  const [area, accionArea, moviendo] = useActionState(moverArea, null)
-  const [uso, accionUso, cambiando] = useActionState(cambiarUso, null)
+  const [resultado, accion, trabajando] = useActionState(declarar, null)
+  const [escogido, setEscogido] = useState('')
+  const destino = destinos.find((d) => d.code === escogido)
 
-  const rango = { patron, zona, nivel }
+  // El andén es de paso y no se declara: si entra en almacén, el motor de huecos manda
+  // pallets a la puerta. La base lo niega igual; aquí se dice antes de que nadie lo intente.
+  const hayAndenes = andenes.length > 0
+  // Cambiar a un uso que no guarda producto saca la posición del inventario a la vista del
+  // motor, así que con algo encima no se deja.
+  const estorba = destino && !destino.guardaProducto && ocupadas > 0
 
   return (
-    <div className="flex flex-col gap-4">
-      <form action={accionArea} className="flex flex-col gap-2">
-        <Rango {...rango} />
-        <label className={ETIQUETA} htmlFor="area">
-          Mover a un área
-        </label>
-        <select id="area" name="area" className={CAMPO} defaultValue="">
-          <option value="" disabled>
-            Elige el área
-          </option>
-          {areas.map((a) => (
-            <option key={a.code} value={a.code}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={moviendo} className={BOTON}>
-          {moviendo ? 'Moviendo...' : 'Mover'}
-        </button>
-        {area?.ok ? (
-          <Logro>{plural(area.movidas, 'posición movida', 'posiciones movidas')}.</Logro>
-        ) : null}
-        {area && !area.ok ? <Aviso>{area.error}</Aviso> : null}
-      </form>
-
-      <form action={accionUso} className="flex flex-col gap-2">
-        <Rango {...rango} />
-        <label className={ETIQUETA} htmlFor="uso">
-          Para qué sirven
-        </label>
-        <select id="uso" name="uso" className={CAMPO} defaultValue="">
-          <option value="" disabled>
-            Elige el uso
-          </option>
-          {usos.map((u) => (
-            <option key={u.code} value={u.code}>
-              {u.name}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={cambiando} className={BOTON_SUAVE}>
-          {cambiando ? 'Cambiando...' : 'Cambiar el uso'}
-        </button>
-        {uso?.ok ? (
-          <Logro>{plural(uso.movidas, 'posición cambiada', 'posiciones cambiadas')}.</Logro>
-        ) : null}
-        {uso && !uso.ok ? <Aviso>{uso.error}</Aviso> : null}
-      </form>
-    </div>
-  )
-}
-
-/** Los tres criterios del rango, tal como la pantalla los acaba de contar. */
-function Rango({ patron, zona, nivel }: { patron: string; zona: string; nivel: string }) {
-  return (
-    <>
+    <form action={accion} className="flex flex-col gap-2">
       <input type="hidden" name="patron" value={patron} />
       <input type="hidden" name="zona" value={zona} />
       <input type="hidden" name="nivel" value={nivel} />
-    </>
+
+      <label className={ETIQUETA} htmlFor="destino">
+        ¿Para qué son estas {plural(cuantas, 'posición', 'posiciones')}?
+      </label>
+      <select
+        id="destino"
+        name="destino"
+        className={CAMPO}
+        value={escogido}
+        onChange={(e) => setEscogido(e.target.value)}
+      >
+        <option value="" disabled>
+          Escoge una sola cosa
+        </option>
+        {destinos.map((d) => (
+          <option key={d.code} value={d.code}>
+            {d.name}
+          </option>
+        ))}
+      </select>
+
+      {destino ? <p className="text-sm text-azul/60">{destino.detalle}</p> : null}
+
+      {hayAndenes ? (
+        <Aviso>
+          Ahí hay {plural(andenes.length, 'andén', 'andenes')} y el andén es de paso: no se
+          declara. Quítalos del rango antes de cambiar nada ({andenes.slice(0, 5).join(', ')}
+          {andenes.length > 5 ? '…' : ''}).
+        </Aviso>
+      ) : null}
+
+      {estorba ? (
+        <Aviso>
+          {plural(ocupadas, 'posición tiene', 'posiciones tienen')} producto encima. Para que
+          dejen de guardar producto hay que vaciarlas primero.
+        </Aviso>
+      ) : null}
+
+      <button
+        type="submit"
+        disabled={trabajando || escogido === '' || hayAndenes || estorba}
+        className={BOTON}
+      >
+        {trabajando
+          ? 'Cambiando...'
+          : `Cambiar ${plural(cuantas, 'la posición', 'las posiciones')}`}
+      </button>
+
+      {resultado?.ok ? (
+        <Logro>
+          {resultado.cambiadas === 0
+            ? 'Ya estaban todas así: no hubo nada que cambiar.'
+            : `${plural(resultado.cambiadas, 'posición cambiada', 'posiciones cambiadas')}${
+                resultado.yaEstaban > 0 ? ` · ${resultado.yaEstaban} ya lo estaban` : ''
+              }.`}
+        </Logro>
+      ) : null}
+      {resultado && !resultado.ok ? <Aviso>{resultado.error}</Aviso> : null}
+    </form>
   )
 }
