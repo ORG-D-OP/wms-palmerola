@@ -627,4 +627,48 @@ const trasVencer = await one(`select suggest_putaway_location($1, 'L2601', '2027
 ])
 check(trasVencer.id === huecoApartado.id, 'y pasado el plazo vuelve a estar libre, en vez de quedar muerto')
 
+// Dos que piden hueco a la vez no se llevan el mismo. `apartar_un_hueco` escoge y aparta en
+// el mismo update: el segundo se encuentra la fila ya tomada y vuelve a preguntar.
+const paraUno = await one(`select apartar_un_hueco($1, $2, 'L2601', '2027-04-24') as id`, [
+  aPie.id,
+  productId,
+])
+const paraOtro = await one(`select apartar_un_hueco($1, $2, 'L2601', '2027-04-24') as id`, [
+  tarea.id,
+  productId,
+])
+check(paraUno.id !== null, 'el primero que pide se lleva un hueco')
+check(paraOtro.id !== paraUno.id, 'y al segundo no se le da el mismo hueco que ya tiene el primero')
+
+const reservaDelPrimero = await one(
+  `select reserved_by_task_id as de from location where id = $1`,
+  [paraUno.id],
+)
+check(reservaDelPrimero.de === aPie.id, 'la reserva del primero sigue siendo suya')
+
+// Y el reloj arranca con el viaje, no cuando se asigno el hueco: quien recoge una tarea que
+// llevaba horas en la cola no puede salir con el plazo ya gastado.
+await db.query(`update location set reserved_until = now() + interval '1 minute' where id = $1`, [
+  paraUno.id,
+])
+await db.query(
+  `update task set assigned_to = $1, status = 'ASSIGNED', to_location_id = $2 where id = $3`,
+  [yo, paraUno.id, aPie.id],
+)
+const suPallet = await one(`select code from lpn where id = (select lpn_id from task where id = $1)`, [
+  aPie.id,
+])
+await como(yo)
+await one(`select start_putaway($1, $2)`, [aPie.id, suPallet.code])
+
+const plazoNuevo = await one(
+  `select round(extract(epoch from reserved_until - now()) / 60) as minutos
+   from location where id = $1`,
+  [paraUno.id],
+)
+check(
+  Number(plazoNuevo.minutos) > 60,
+  `empezar el viaje le renueva el plazo al hueco (${plazoNuevo.minutos} min)`,
+)
+
 await db.close()
