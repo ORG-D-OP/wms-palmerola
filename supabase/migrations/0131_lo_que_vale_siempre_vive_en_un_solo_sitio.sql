@@ -50,12 +50,15 @@
  *
  * Aquí se cambia el de `receive_pallet`. El de `buscar_hueco_otra_vez` queda para después, y a
  * propósito: esa función la está redefiniendo entera la 0129, para que deje de ofrecerle al
- * montacarguista de rack huecos de piso. Si la redefino también aquí, como esta migración se
- * aplica después, lo único que consigo es pisarle el arreglo. Y pedirle que llame ella a
- * `reserva_de_hueco()` tampoco vale: el cuerpo de una función plpgsql no se valida al crearla,
- * así que la 0129 se aplicaría sin quejarse y la bodega se quedaría con un «buscar hueco otra
- * vez» que revienta hasta que se aplique ésta. Así que su copia del plazo se queda en pie y se
- * cambia en una migración de una línea en cuanto las dos estén aplicadas. Está avisado.
+ * montacarguista de rack huecos de piso. Si las dos la redefinen, la que se aplique de última
+ * le pasa por encima a la otra y nadie se entera — y cuál es la última no lo decide el número,
+ * sino el orden en que se integren los dos PR: `db-apply` salta las que ya están aplicadas y
+ * corre las que faltan, así que la que se integre después es la que manda. Pedirle que llame
+ * ella a `reserva_de_hueco()` tampoco vale: el cuerpo de una función plpgsql no se valida al
+ * crearla, así que la 0129 se aplicaría sin quejarse y la bodega se quedaría con un «buscar
+ * hueco otra vez» que revienta hasta que se aplique ésta. Así que su copia del plazo se queda
+ * en pie y se cambia en una migración de una línea en cuanto las dos estén aplicadas. Hablado
+ * con esa sesión, y es lo que ella también recomienda.
  */
 
 -- ---------------------------------------------------------------------------
