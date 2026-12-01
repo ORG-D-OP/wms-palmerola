@@ -4786,6 +4786,7 @@ export type Database = {
       buscar_hueco_otra_vez: {
         Args: { p_task_id: string }
         Returns: {
+          aviso: string | null
           code: string
           era_la_misma: boolean
         }[]
@@ -5849,6 +5850,7 @@ export type Database = {
           p_expiry?: string
           p_lot?: string
           p_max_level?: number
+          p_min_level?: number
           p_product_id: string
         }
         Returns: string
