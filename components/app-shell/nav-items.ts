@@ -109,6 +109,17 @@ const TODOS = [
     viaje: true,
   },
   {
+    href: '/calidad',
+    label: 'Calidad',
+    // Retener producto y sacarlo del inventario descuadra la existencia, y eso no lo hace
+    // nadie solo: el mismo permiso que ya decía quién ajusta inventario, que hasta aquí no
+    // se usaba en ninguna parte.
+    icon: 'report',
+    permiso: 'inventario:ajustar',
+    movil: false,
+    grupo: 'inventario',
+  },
+  {
     href: '/reabastecer',
     label: 'Reabastecer',
     icon: 'moving',
