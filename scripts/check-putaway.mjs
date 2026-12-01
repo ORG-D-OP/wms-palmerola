@@ -483,4 +483,121 @@ check(
   'y cuando alguien lo lleva a un hueco, se cae de la lista sola',
 )
 
+// -----------------------------------------------------------------------------------------
+// El hueco que se busca otra vez es el de tu maquina (0129)
+// -----------------------------------------------------------------------------------------
+//
+// `buscar_hueco_otra_vez` le pasaba al motor el techo (`alcance_de`) y nunca el suelo
+// (`nivel_minimo_de`), asi que rompia por los dos lados la regla de la 0107 —el de piso solo
+// a piso y el de rack solo a rack—: al que anda a pie el motor solo le podia ofrecer piso, y
+// al de rack le ofrecia piso igual, porque ordena por nivel ascendente.
+
+/** Un hueco que el motor aceptaria para este producto, del nivel pedido y en carril limpio. */
+const huecoLibre = async (desde, hasta, fuera = []) =>
+  one(
+    `select l.id, l.code, coalesce(l.level, 0)::int as nivel, l.carril
+     from location l
+     join location_area la on la.location_id = l.id and la.valid_to is null
+     join area a on a.id = la.area_id and a.code = 'ALMACEN' and a.is_active
+     join area_type tp on tp.code = a.type_code and not tp.is_virtual
+     join location_usage u on u.code = l.usage_code and u.holds_product
+     where l.retired_at is null and l.reserved_by_task_id is null
+       and coalesce(l.level, 0) between $2 and $3
+       and pallets_que_caben(l.id, $1) > 0
+       and (l.grupo is null or l.grupo = grupo_del_producto($1))
+       and l.carril <> all($4::text[])
+       and not exists (select 1 from stock s join location o on o.id = s.location_id
+                       where o.carril = l.carril and s.qty_base > 0)
+     limit 1`,
+    [productId, desde, hasta, fuera],
+  )
+
+const elRack = await huecoLibre(1, 6)
+const elPiso = await huecoLibre(0, 0, [elRack.carril])
+const otroRack = await huecoLibre(1, 6, [elRack.carril, elPiso.carril])
+
+// La bodega sigue bloqueada del bloque anterior, asi que la tarea nace sin destino y con el
+// `min_level` del anden, que es 0: vive en la cola del de piso aunque no haya piso libre.
+await como(yo)
+await db.query(
+  `select * from receive_pallet('PAL-9401', $1, $2, 24, $3, 'L2605', '2027-08-01', 'rec-5')`,
+  [productId, caseId, anden],
+)
+const aPie = await one(
+  `select t.id from task t join lpn on lpn.id = t.lpn_id
+   where lpn.code = 'PAL-9401' and t.type = 'PUTAWAY'`,
+)
+await db.query(
+  `update task set status = 'ASSIGNED', assigned_to = '${yo}', assigned_at = now() where id = $1`,
+  [aPie.id],
+)
+
+// Y se abre un hueco, pero de rack: el unico de toda la bodega. `yo` entro a trabajo sin
+// equipo, asi que su franja es [0,0] y antes de esto el motor le contestaba que no hay nada.
+await db.query(`update location set status = 'available' where id = $1`, [elRack.id])
+
+const deRack = await one(`select * from buscar_hueco_otra_vez($1)`, [aPie.id])
+check(
+  deRack.code === elRack.code,
+  'al que anda a pie se le encuentra el hueco de rack, que antes ni se miraba',
+)
+check(deRack.aviso?.includes('es de rack'), 'y se le dice que ese hueco no es de su maquina')
+
+const traspasada = await one(
+  `select t.status::text as estado, t.assigned_to is null as sin_dueno, t.min_level::int as nivel,
+          l.reserved_by_task_id = t.id as apartado
+   from task t join location l on l.id = t.to_location_id where t.id = $1`,
+  [aPie.id],
+)
+check(
+  traspasada.estado === 'READY' && traspasada.sin_dueno && traspasada.nivel === elRack.nivel,
+  'la tarea vuelve a la cola con el nivel del hueco: ya es de un montacarguista de rack',
+)
+check(traspasada.apartado === true, 'con su hueco apartado, para que no se lo lleve otro')
+
+const apuntada = await one(
+  `select de_quien = '${yo}' as suya, razon from tarea_devuelta where task_id = $1`,
+  [aPie.id],
+)
+check(
+  apuntada?.suya === true && apuntada.razon.includes('franja'),
+  'y queda apuntado por que cambio de manos, como cualquier tarea que vuelve a la cola',
+)
+
+// Y al reves. Con un hueco de piso y otro de rack libres, al de rack hay que darle el de
+// rack: el motor prefiere el nivel mas bajo, asi que antes le daba el piso y ademas le
+// escribia `min_level` 0 a la tarea, con lo que dejaba de ser de rack para siempre.
+await db.query(`update location set status = 'available' where id in ($1, $2)`, [
+  elPiso.id,
+  otroRack.id,
+])
+await one(`select cambiar_equipo('MONTACARGA_RACK')`)
+
+const paraElDeRack = await one(`select * from buscar_hueco_otra_vez($1)`, [aPie.id])
+const leDieron = await one(
+  `select coalesce(level, 0)::int as nivel from location where code = $1`,
+  [paraElDeRack.code],
+)
+check(
+  leDieron.nivel > 0,
+  'al montacarguista de rack se le da un hueco de rack, no el de piso que el motor prefiere',
+)
+check(paraElDeRack.aviso === null, 'y sin aviso, porque ese hueco si es de su maquina')
+
+const sigueDeRack = await one(`select min_level::int as nivel from task where id = $1`, [aPie.id])
+check(
+  sigueDeRack.nivel > 0,
+  'y la tarea sigue siendo de rack: con un 0 escrito ahi la cola ya no se la daria a nadie que llegue',
+)
+
+// El aviso vale igual en el otro sentido: el montacargas de rack no baja al piso.
+await db.query(`update location set status = 'blocked' where coalesce(level, 0) > 0`)
+
+const soloPiso = await one(`select * from buscar_hueco_otra_vez($1)`, [aPie.id])
+check(soloPiso.code === elPiso.code, 'con solo piso libre, al de rack se le encuentra ese hueco')
+check(soloPiso.aviso?.includes('es de piso'), 'y se le dice que el de rack no baja al piso')
+
+const yaEsDePiso = await one(`select min_level::int as nivel from task where id = $1`, [aPie.id])
+check(yaEsDePiso.nivel === 0, 'y la tarea pasa a la cola de quien anda abajo')
+
 await db.close()

@@ -50,6 +50,9 @@ const PERMISSIONS = {
   // Las olas no existen porque no se sabe de antemano qué pedidos van a caer mañana: el
   // reabastecimiento lo lanza el jefe, y lo que el sistema hace es avisarle a tiempo.
   'reabastecimiento:lanzar': ['supervisor', 'admin'],
+  // Llevarlo lo hace cualquiera que camine la bodega, como el surtido. El chequeador no entra:
+  // su trabajo es el andén, y `tareas_de` no le da ninguna de éstas (migración 0083).
+  'reabastecimiento:ejecutar': ['auxiliar', 'montacargista', 'supervisor', 'admin'],
   'turno:iniciar': ['auxiliar', 'chequeador', 'montacargista', 'supervisor', 'admin'],
   // La etiqueta la imprime quien está armando el pallet en el andén, que puede ser cualquiera
   // de los que descargan: si hubiera que llamar al jefe para cada pallet a granel, no se usa.

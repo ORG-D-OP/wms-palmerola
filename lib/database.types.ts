@@ -124,6 +124,7 @@ export type Database = {
         Row: {
           barcode: string | null
           code: string
+          consolida_pct: number
           created_at: string
           id: string
           is_active: boolean
@@ -136,6 +137,7 @@ export type Database = {
         Insert: {
           barcode?: string | null
           code: string
+          consolida_pct?: number
           created_at?: string
           id?: string
           is_active?: boolean
@@ -147,6 +149,7 @@ export type Database = {
         Update: {
           barcode?: string | null
           code?: string
+          consolida_pct?: number
           created_at?: string
           id?: string
           is_active?: boolean
@@ -4279,6 +4282,28 @@ export type Database = {
           },
         ]
       }
+      reabastecimientos_pendientes: {
+        Row: {
+          assigned_to: string | null
+          created_at: string | null
+          destino: string | null
+          expiry_date: string | null
+          lot: string | null
+          matricula: string | null
+          nivel: number | null
+          origen: string | null
+          pick_sequence: number | null
+          por_caja: number | null
+          producto: string | null
+          qty_base: number | null
+          sku: string | null
+          status: Database["public"]["Enums"]["task_status"] | null
+          task_id: string | null
+          vueltas: number | null
+          zona: string | null
+        }
+        Relationships: []
+      }
       recuentos: {
         Row: {
           counted_at: string | null
@@ -4818,6 +4843,28 @@ export type Database = {
         Returns: {
           barcode: string | null
           code: string
+          consolida_pct: number
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          replenish_pct: number
+          site_id: string
+          type_code: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "area"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      ajustar_consolidacion: {
+        Args: { p_area_code: string; p_pct: number }
+        Returns: {
+          barcode: string | null
+          code: string
+          consolida_pct: number
           created_at: string
           id: string
           is_active: boolean
@@ -4927,6 +4974,7 @@ export type Database = {
       buscar_hueco_otra_vez: {
         Args: { p_task_id: string }
         Returns: {
+          aviso: string | null
           code: string
           era_la_misma: boolean
         }[]
@@ -5203,6 +5251,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      completar_reabastecimiento: {
+        Args: { p_destino: string; p_origen: string; p_pallet?: string; p_task_id: string }
+        Returns: {
+          a: string
+          cantidad: number
+          de: string
+          nombre: string
+          pallet: string
+          sku: string
+        }[]
+      }
       complete_pick: {
         Args: {
           p_barcode: string
@@ -5361,6 +5420,19 @@ export type Database = {
         Returns: number
       }
       es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
+      empezar_reabastecimiento: {
+        Args: { p_origen: string; p_pallet?: string; p_task_id: string }
+        Returns: {
+          a: string
+          cantidad: number
+          de: string
+          lote: string
+          nombre: string
+          pallet: string
+          sku: string
+          vence: string
+        }[]
+      }
       es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
       es_del_anden_de: {
         Args: {
@@ -5525,6 +5597,15 @@ export type Database = {
           tareas: number
         }[]
       }
+      lanzar_reabastecimiento: {
+        Args: { p_zona?: string }
+        Returns: {
+          en_cola: number
+          personas: number
+          repartidas: number
+          tareas: number
+        }[]
+      }
       listar_correos: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5646,6 +5727,22 @@ export type Database = {
           location_id: string
           nivel: number
           paso: number
+          zone_id: string
+        }[]
+      }
+      posiciones_a_reabastecer: {
+        Args: { p_zona?: string }
+        Returns: {
+          expiry_date: string
+          location_id: string
+          lot: string
+          lpn_id: string
+          nivel: number
+          origen_id: string
+          paso: number
+          pct: number
+          product_id: string
+          qty_base: number
           zone_id: string
         }[]
       }
@@ -6069,6 +6166,7 @@ export type Database = {
           p_expiry?: string
           p_lot?: string
           p_max_level?: number
+          p_min_level?: number
           p_product_id: string
         }
         Returns: string

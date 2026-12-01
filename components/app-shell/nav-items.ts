@@ -123,9 +123,12 @@ const TODOS = [
     href: '/reabastecer',
     label: 'Reabastecer',
     icon: 'moving',
-    permiso: 'reabastecimiento:lanzar',
+    // La pantalla es de los dos: el jefe lanza y el que camina lleva los pallets. Mientras no
+    // existió la tarea sólo la veía el jefe, porque abajo no había nada que hacer.
+    permiso: 'reabastecimiento:ejecutar',
     movil: false,
     grupo: 'inventario',
+    viaje: true,
   },
   {
     href: '/conteos',

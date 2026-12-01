@@ -48,9 +48,11 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const [motivo, setMotivo] = useState('No hay nada que guardar ahora.')
   const [pending, startTransition] = useTransition()
 
-  const tomar = useCallback(() => {
+  // Con `aviso` se pide la siguiente tarea sin borrar lo que acaba de pasar: es el caso de la
+  // tarea que cambió de franja de montacargas y ya no es de quien la traía.
+  const tomar = useCallback((aviso?: string) => {
     startTransition(async () => {
-      setError(null)
+      setError(aviso ?? null)
       const res = await claimPutaway()
       if (!res.ok) {
         setPaso('sin')
@@ -94,7 +96,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
     setError(null)
     startTransition(async () => {
       const res = await buscarHueco(job.taskId)
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) return res.yaNoEsTuya ? tomar(res.error) : setError(res.error)
       setJob({ ...job, toCode: res.code, cara: res.cara })
       setVerCara(false)
     })
@@ -128,7 +130,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
     return (
       <div className="flex flex-col gap-4">
         {recibo}
-        <SinTarea texto={motivo} error={error} reintentar={tomar} />
+        <SinTarea texto={motivo} error={error} reintentar={() => tomar()} />
       </div>
     )
   }

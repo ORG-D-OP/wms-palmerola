@@ -983,12 +983,12 @@ await db.query(
   [devTarea, devDestino],
 )
 
+// La suya si la puede devolver (migracion 0133); la de otro sigue siendo cosa del jefe.
+await db.query(`update task set assigned_to = $1 where id = $2`, [jefe, devTarea])
 await como(aPie)
-const devSinRango = await fails(`select devolver_tarea($1, 'el pallet no esta ahi')`, [devTarea])
-check(
-  devSinRango?.includes('jefe de bodega'),
-  'devolver una tarea empezada no lo hace quien la trae',
-)
+const devAjena = await fails(`select devolver_tarea($1, 'el pallet no esta ahi')`, [devTarea])
+check(devAjena?.includes('no es tuya'), 'devolver la tarea de otro sigue siendo del jefe')
+await db.query(`update task set assigned_to = $1 where id = $2`, [aPie, devTarea])
 
 await como(jefe)
 const devSinRazon = await fails(`select devolver_tarea($1, '')`, [devTarea])
@@ -1001,11 +1001,16 @@ const { id: devAsignada } = await one(
    returning id`,
   [prodDock, cajaAnden, posAnden, devDestino, aPie],
 )
-const devNoEmpezada = await fails(`select devolver_tarea($1, 'no la quiero')`, [devAsignada])
+// La asignada y sin empezar tambien se devuelve: el reabastecimiento se reparte antes de que
+// nadie lo mire, asi que la que no se puede hacer esta justo en ese estado (migracion 0133).
+await como(aPie)
+await one(`select devolver_tarea($1, 'no hay nada en esa posicion')`, [devAsignada])
 check(
-  devNoEmpezada?.includes('no se ha empezado'),
-  'la que esta asignada y sin empezar no pasa por aqui: se suelta sola, y se dice',
+  (await one(`select status::text as estado from task where id = $1`, [devAsignada])).estado ===
+    'READY',
+  'la asignada y sin empezar tambien vuelve a la cola, sin tener que salir de trabajo',
 )
+await como(jefe)
 
 await one(`select devolver_tarea($1, 'el pallet no esta en esa posicion')`, [devTarea])
 
