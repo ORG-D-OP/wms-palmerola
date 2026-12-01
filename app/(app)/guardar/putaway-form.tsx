@@ -97,7 +97,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
     startTransition(async () => {
       const res = await buscarHueco(job.taskId)
       if (!res.ok) return res.yaNoEsTuya ? tomar(res.error) : setError(res.error)
-      setJob({ ...job, toCode: res.code, cara: res.cara })
+      setJob({ ...job, toCode: res.code, cara: res.cara, destinoPerdido: false })
       setVerCara(false)
     })
   }
@@ -182,6 +182,29 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
                   <Icon name={verCara ? 'map' : 'view_in_ar'} />
                   {verCara ? 'Ver el camino' : 'Ya llegué: ver la cara del rack'}
                 </button>
+              ) : null}
+              {/*
+                Sólo cuando el hueco ya no es suyo. Pulsarlo teniendo el hueco bueno siempre
+                manda a otra posición, porque el motor descarta lo apartado y el suyo lo está:
+                un botón siempre visible aquí es un viaje de más esperando a que alguien lo
+                roce.
+              */}
+              {job.destinoPerdido ? (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm text-azul/60">
+                    Este hueco ya no está apartado para tu pallet: se lo llevó otro mientras
+                    esperaba en el andén. Pide otro antes de subir.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={otroHueco}
+                    disabled={pending}
+                    className={BOTON_SUAVE}
+                  >
+                    <Icon name="search" />
+                    Buscar otro hueco
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : (

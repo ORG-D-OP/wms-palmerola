@@ -22,6 +22,12 @@ export type Job = {
   /** La cara del rack al que va, cuando va a un rack. En piso no hay nada que levantar. */
   cara: Cara | null
   /**
+   * El hueco que tenía apartado ya no es suyo. Desde la 0134 la reserva vence, así que un
+   * pallet que se quedó horas en el andén puede llegar y encontrarlo ocupado. Sin esto la
+   * pantalla mandaba a la persona a una posición que iba a rechazarla, sin salida.
+   */
+  destinoPerdido: boolean
+  /**
    * Si el pallet ya está en los brazos. La tarea queda `IN_PROGRESS` desde que se escanea la
    * matrícula, y sin mirarlo la pantalla volvía a pedirla cada vez que la persona entraba:
    * el pallet iba camino al rack y el teléfono seguía diciendo «ve al andén».
@@ -56,7 +62,7 @@ export async function claimPutaway(): Promise<
        lpn(code),
        product(sku, name, packaging_level(code, qty_base_units)),
        from_location:location!task_from_location_id_fkey(code),
-       to_location:location!task_to_location_id_fkey(code)`,
+       to_location:location!task_to_location_id_fkey(code, reserved_by_task_id)`,
     )
     .eq('id', task.id)
     .single()
@@ -64,6 +70,7 @@ export async function claimPutaway(): Promise<
   if (!data) return { ok: false, error: 'No se pudo cargar la tarea.' }
 
   const toCode = data.to_location?.code ?? null
+  const reservaDelDestino = data.to_location?.reserved_by_task_id ?? null
 
   return {
     ok: true,
@@ -81,6 +88,11 @@ export async function claimPutaway(): Promise<
       fromCode: data.from_location?.code ?? null,
       toCode,
       cara: await caraDe(supabase, toCode),
+      // La misma regla que `complete_putaway`, para no avisar de lo que no va a rechazar:
+      // apartado para otro. Sin apartar no estorba, y el plazo vencido sin que nadie lo
+      // tomara sigue siendo suyo.
+      destinoPerdido:
+        reservaDelDestino !== null && reservaDelDestino !== data.id,
       empezada: task.status === 'IN_PROGRESS',
     },
   }
