@@ -41,6 +41,8 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const [job, setJob] = useState<Job | null>(null)
   const [verCara, setVerCara] = useState(false)
   const [guardadoEn, setGuardadoEn] = useState<string | null>(null)
+  // Lo que hay que hacer con el pallet que acaba de dejar de ser suyo. Ver `otroHueco`.
+  const [recado, setRecado] = useState<string | null>(null)
   const [cerrando, setCerrando] = useState(false)
   const [razon, setRazon] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -79,11 +81,13 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
         const res = await startPutaway(job.taskId, code)
         if (!res.ok) return setError(res.error)
         setGuardadoEn(null)
+        setRecado(null)
         setPaso('llevar')
         return
       }
       const res = await completePutaway(job.taskId, code)
       if (!res.ok) return setError(res.error)
+      setRecado(null)
       setGuardadoEn(res.locationCode)
       tomar()
     })
@@ -95,6 +99,20 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
     startTransition(async () => {
       const res = await buscarHueco(job.taskId)
       if (!res.ok) return setError(res.error)
+      /*
+        El hueco lo escoge el motor por criterio de bodega, sin mirar con qué anda quien
+        pregunta, y puede salir de rack. Entonces la tarea vuelve a la cola para quien sí
+        puede subirla, y a esta persona se le dice qué hacer con el pallet y se le busca lo
+        siguiente: dejarla delante de un destino que no alcanza es un callejón sin salida.
+      */
+      if (!res.tuya) {
+        setRecado(
+          `Ese pallet va a ${nombrePosicion(res.code)}, que es de montacargas de rack. ` +
+            'Déjalo en el andén: la tarea pasó a la cola y la toma quien ande con esa máquina.',
+        )
+        setGuardadoEn(null)
+        return tomar()
+      }
       setJob({ ...job, toCode: res.code, cara: res.cara })
       setVerCara(false)
     })
@@ -109,11 +127,16 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
       setCerrando(false)
       setRazon('')
       setGuardadoEn(null)
+      setRecado(null)
       tomar()
     })
   }
 
-  const recibo = guardadoEn ? <Logro>Guardado en {guardadoEn}.</Logro> : null
+  const recibo = guardadoEn ? (
+    <Logro>Guardado en {guardadoEn}.</Logro>
+  ) : recado ? (
+    <Logro>{recado}</Logro>
+  ) : null
 
   if (paso === 'buscando') {
     return (

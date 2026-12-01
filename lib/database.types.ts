@@ -4788,6 +4788,7 @@ export type Database = {
         Returns: {
           code: string
           era_la_misma: boolean
+          sigue_siendo_tuya: boolean
         }[]
       }
       buscar_ingreso: {

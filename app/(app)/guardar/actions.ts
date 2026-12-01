@@ -107,10 +107,13 @@ export async function startPutaway(taskId: string, code: string) {
  * Es la salida de la tarea que nació sin destino, cuando al recibir no había hueco: el motor
  * se llamaba sólo al recibir, así que al liberarse uno la tarea seguía sin saber a dónde ir y
  * la pantalla decía «Elige un hueco» sin enseñar mapa ni candidatos.
+ *
+ * `tuya` en false quiere decir que el hueco que salió es de otra máquina y la tarea ya volvió
+ * a la cola: la pantalla lo dice y busca el siguiente trabajo. Ver la 0129.
  */
 export async function buscarHueco(
   taskId: string,
-): Promise<{ ok: true; code: string; cara: Cara | null } | Fail> {
+): Promise<{ ok: true; code: string; cara: Cara | null; tuya: boolean } | Fail> {
   await requirePermission('inventario:mover')
   if (!z.uuid().safeParse(taskId).success) return { ok: false, error: 'Tarea inválida.' }
 
@@ -122,7 +125,17 @@ export async function buscarHueco(
   if (error) return fallo(error)
   if (!data) return { ok: false, error: 'No se pudo buscar hueco.' }
 
-  return { ok: true, code: data.code, cara: await caraDe(supabase, data.code) }
+  return {
+    ok: true,
+    code: data.code,
+    cara: await caraDe(supabase, data.code),
+    /*
+      `!== false` y no el valor a secas: entre que esto se despliega y que se aplica la 0129
+      la base todavía devuelve la función vieja, sin esa columna, y `undefined` haría que la
+      pantalla diera por devuelta a la cola una tarea que sigue en la mano.
+    */
+    tuya: data.sigue_siendo_tuya !== false,
+  }
 }
 
 const Cierre = z.object({

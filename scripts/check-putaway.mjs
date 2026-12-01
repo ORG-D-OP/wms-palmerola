@@ -456,4 +456,113 @@ check(
   'y cuando alguien lo lleva a un hueco, se cae de la lista sola',
 )
 
+// -----------------------------------------------------------------------------------------
+// El hueco no depende del montacargas de quien pregunta (0129)
+// -----------------------------------------------------------------------------------------
+//
+// El motor decide DONDE va el pallet, por criterio de bodega. Quien lo lleva lo decide la
+// cola, que si sabe de maquinas. Mientras `buscar_hueco_otra_vez` le pasaba al motor el
+// alcance de quien apretaba el boton, al de piso solo podia ofrecerle piso: con la bodega
+// teniendo hueco de rack, contestaba que no hay.
+
+await db.query(`update location set status = 'blocked', reserved_by_task_id = null,
+  reserved_until = null
+  where id in (select la.location_id from location_area la where la.valid_to is null)`)
+
+const { code: enRack } = await one(
+  `select l.code from location l
+   join location_area la on la.location_id = l.id and la.valid_to is null
+   where coalesce(l.level, 0) = 3 and l.usage_code = 'PRODUCTO'
+     and (l.grupo is null or l.grupo = grupo_del_producto($1))
+     and not exists (select 1 from stock s join location o on o.id = s.location_id
+                     where o.carril = l.carril and s.qty_base > 0)
+     and pallets_que_caben(l.id, $1) > 0
+   limit 1`,
+  [productId],
+)
+const { code: enPiso } = await one(
+  `select l.code from location l
+   join location_area la on la.location_id = l.id and la.valid_to is null
+   where coalesce(l.level, 0) = 0 and l.usage_code = 'PRODUCTO'
+     and (l.grupo is null or l.grupo = grupo_del_producto($1))
+     and not exists (select 1 from stock s join location o on o.id = s.location_id
+                     where o.carril = l.carril and s.qty_base > 0)
+     and pallets_que_caben(l.id, $1) > 0
+   limit 1`,
+  [productId],
+)
+
+await como(yo)
+await one(`select iniciar_turno('MONTACARGA_PISO', 'BOTH', 'montacargista')`)
+await db.query(
+  `select * from receive_pallet('PAL-9401', $1, $2, 24, $3, 'L2605', '2027-08-01', 'rec-5')`,
+  [productId, caseId, anden],
+)
+const conPiso = await one(
+  `select t.id from task t join lpn on lpn.id = t.lpn_id
+   where lpn.code = 'PAL-9401' and t.type = 'PUTAWAY'`,
+)
+await db.query(
+  `update task set status = 'ASSIGNED', assigned_to = '${yo}', assigned_at = now()
+   where id = $1`,
+  [conPiso.id],
+)
+await one(`select start_putaway($1, 'PAL-9401')`, [conPiso.id])
+
+// Primero el caso de siempre: el hueco que sale es de piso y el de piso se lo queda.
+await db.query(`update location set status = 'available' where code = $1`, [enPiso])
+
+const alPiso = await one(`select * from buscar_hueco_otra_vez($1)`, [conPiso.id])
+check(alPiso.code === enPiso, 'el hueco de piso sale igual que antes')
+check(alPiso.sigue_siendo_tuya === true, 'y el pallet sigue en la mano de quien pregunto')
+
+const tras = await one(
+  `select t.status::text as estado, t.assigned_to = '${yo}' as suya, t.min_level
+   from task t where t.id = $1`,
+  [conPiso.id],
+)
+check(
+  tras.estado === 'IN_PROGRESS' && tras.suya && tras.min_level === 0,
+  'la tarea no se mueve de su mano y el min_level es el del piso',
+)
+
+// Y ahora el que el tope negaba: solo queda hueco de rack, y quien pregunta anda en el de
+// piso. Antes la funcion levantaba «sigue sin haber hueco» con la bodega teniendo uno.
+await db.query(`update location set status = 'blocked', reserved_by_task_id = null,
+  reserved_until = null where code = $1`, [enPiso])
+await db.query(`update location set status = 'available' where code = $1`, [enRack])
+
+const alRack = await one(`select * from buscar_hueco_otra_vez($1)`, [conPiso.id])
+check(alRack.code === enRack, 'con el de piso en la mano, el motor ofrece el hueco de rack que hay')
+check(
+  alRack.sigue_siendo_tuya === false,
+  'y la tarea deja de ser suya: ese nivel no es de su maquina',
+)
+
+const devuelta = await one(
+  `select t.status::text as estado, t.assigned_to is null as sin_dueno,
+          t.started_at is null as sin_empezar, t.min_level,
+          (select count(*)::int from location l
+            where l.reserved_by_task_id = t.id and l.code = $2) as apartado,
+          (select l.code from stock s join location l on l.id = s.location_id
+            where s.lpn_id = t.lpn_id and s.qty_base > 0) as donde
+   from task t where t.id = $1`,
+  [conPiso.id, enRack],
+)
+check(
+  devuelta.estado === 'READY' && devuelta.sin_dueno && devuelta.sin_empezar,
+  'vuelve libre a la cola, sin dueno y sin empezar',
+)
+check(
+  devuelta.min_level === 3,
+  'con el min_level en el extremo de rack del movimiento, no en el del anden',
+)
+check(devuelta.apartado === 1, 'y el hueco de rack queda apartado para ella')
+check(devuelta.donde === andenCode, 'el pallet no se movio: sigue en el anden, con su saldo')
+
+// La cola hace lo suyo: se la da a quien anda con la maquina que llega.
+await one(`select iniciar_turno('MONTACARGA_RACK', 'BOTH', 'montacargista')`)
+const deRack = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
+check(deRack.id === conPiso.id, 'y se la lleva quien anda con el montacargas de rack')
+
 await db.close()
