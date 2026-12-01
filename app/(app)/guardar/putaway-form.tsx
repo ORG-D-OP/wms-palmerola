@@ -97,7 +97,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
     startTransition(async () => {
       const res = await buscarHueco(job.taskId)
       if (!res.ok) return res.yaNoEsTuya ? tomar(res.error) : setError(res.error)
-      setJob({ ...job, toCode: res.code, cara: res.cara })
+      setJob({ ...job, toCode: res.code, cara: res.cara, destinoPerdido: false })
       setVerCara(false)
     })
   }
@@ -184,15 +184,28 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
                 </button>
               ) : null}
               {/*
-                Tener destino no quiere decir que siga siendo tuyo. Desde la 0134 el hueco
-                apartado vence, así que un pallet que se quedó horas en el andén puede llegar y
-                encontrarlo ocupado: `complete_putaway` se niega y hasta ahora la pantalla no
-                ofrecía ninguna salida, porque este botón sólo salía cuando no había destino.
+                Sólo cuando el hueco ya no es suyo. Pulsarlo teniendo el hueco bueno siempre
+                manda a otra posición, porque el motor descarta lo apartado y el suyo lo está:
+                un botón siempre visible aquí es un viaje de más esperando a que alguien lo
+                roce.
               */}
-              <button type="button" onClick={otroHueco} disabled={pending} className={BOTON_SUAVE}>
-                <Icon name="search" />
-                Está ocupado: buscar otro hueco
-              </button>
+              {job.destinoPerdido ? (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm text-azul/60">
+                    Este hueco ya no está apartado para tu pallet: se lo llevó otro mientras
+                    esperaba en el andén. Pide otro antes de subir.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={otroHueco}
+                    disabled={pending}
+                    className={BOTON_SUAVE}
+                  >
+                    <Icon name="search" />
+                    Buscar otro hueco
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : (
             /*
