@@ -25,7 +25,7 @@
  * las virtuales de la lista de destinos—, y hasta que marque la primera, mandar a calidad se
  * niega diciendo exactamente eso.
  *
- * Lo que se revisó antes de quitarle lo virtual, porque `not tp.is_virtual` sale en diecisiete
+ * Lo que se revisó antes de quitarle lo virtual, porque `not tp.is_virtual` sale en catorce
  * sitios: de esos, los vivos son dos funciones. `suggest_putaway_location` (0097) exige además
  * `a.code = 'ALMACEN'`, así que el motor no va a ofrecer un hueco de calidad para guardar; y
  * `release_order` (0052) ya no reparte él, delega en `apartar_linea` (0118), que exige
@@ -66,12 +66,17 @@ comment on view motivo_de_desguace is
   'la pantalla de Calidad y los exige mandar_al_desguace.';
 
 /**
- * El espacio de calidad donde cabe este pallet. Lo escoge el sistema, no la persona.
+ * El espacio de calidad donde va este pallet. Lo escoge el sistema, no la persona.
  *
- * Son espacios de pallet, así que se ofrece primero uno **vacío**: amontonar lo retenido en el
- * mismo sitio es lo que después hace que `hay_en` devuelva cuatro cosas y nadie sepa cuál
- * sacar. Lo que cabe encima lo dice el maestro del producto, igual que en el resto de la
- * bodega —`pallets_que_caben`—, así que un sitio lleno no se ofrece.
+ * **Uno por espacio, aunque el producto se apile.** En el almacén el tope lo dice el maestro
+ * —`pallets_que_caben`—, pero ese tope cuenta matrículas, y lo retenido puede ser media tarima
+ * sin matrícula: dos renglones sueltos en el mismo sitio dejan a `hay_en` devolviendo «aquí
+ * hay 2 cosas: suelto, suelto» y pidiendo una matrícula que no existe, que es un callejón sin
+ * salida. Un espacio vacío por cosa retenida, y el que tiene algo no se ofrece: son veinte o
+ * treinta espacios en una esquina, no media bodega.
+ *
+ * El parámetro del producto no se usa hoy, y se queda porque el día que esto escoja por
+ * tamaño o por grupo —el jabón no duerme con la comida, migración 0097— es lo que va a mirar.
  */
 create or replace function hueco_de_calidad(p_product_id uuid) returns uuid
 language sql stable security definer set search_path = public as $f$
@@ -83,10 +88,8 @@ language sql stable security definer set search_path = public as $f$
   where l.retired_at is null
     and l.status = 'available'
     and l.reserved_by_task_id is null
-    and pallets_que_caben(l.id, p_product_id) > 0
-  order by
-    (select count(*) from stock s where s.location_id = l.id and s.qty_base > 0),
-    l.code
+    and not exists (select 1 from stock s where s.location_id = l.id and s.qty_base > 0)
+  order by l.code
   limit 1;
 $f$;
 
@@ -134,6 +137,56 @@ left join lateral (
 ) m on true
 left join profile pr on pr.id = m.actor_id
 where s.qty_base > 0;
+
+/**
+ * El guardado que ese pallet tenía pendiente.
+ *
+ * El caso normal no es un pallet dormido en su rack: es el que acaba de bajar del camión y
+ * viene mojado. Ése está en el andén con una tarea de **guardar** abierta y un hueco apartado
+ * para él, así que moverlo a calidad sin tocar la tarea deja al montacarguista buscando en el
+ * andén un pallet que ya no está, y el hueco apartado para nadie —el mismo agujero que la 0119
+ * tapó con `cancelar_guardado`—.
+ *
+ * Si nadie la ha tomado, se cierra aquí con su razón y se suelta el hueco, que es lo que hace
+ * `cancelar_guardado`. Si alguien ya la empezó, no: la tarea empezada es suya hasta que la
+ * cierre, así que se niega y se dice quién la tiene.
+ */
+create or replace function soltar_el_guardado(p_lpn_id uuid, p_razon text) returns integer
+language plpgsql security definer set search_path = public as $f$
+declare
+  v_quien text;
+  v_n integer;
+begin
+  if p_lpn_id is null then
+    return 0;
+  end if;
+
+  select coalesce(pr.full_name, 'otra persona') into v_quien
+  from task t
+  left join profile pr on pr.id = t.assigned_to
+  where t.lpn_id = p_lpn_id and t.type = 'PUTAWAY'
+    and t.status in ('ASSIGNED', 'IN_PROGRESS')
+  limit 1;
+
+  if v_quien is not null then
+    raise exception
+      'Ese pallet lo anda guardando %: que termine o lo suelte, y entonces se retiene', v_quien;
+  end if;
+
+  update task
+  set status = 'CANCELLED', completed_at = now(), closed_reason = p_razon
+  where lpn_id = p_lpn_id and type = 'PUTAWAY' and status in ('READY', 'BLOCKED');
+
+  get diagnostics v_n = row_count;
+
+  update location set reserved_by_task_id = null, reserved_until = null
+  where reserved_by_task_id in (
+    select id from task where lpn_id = p_lpn_id and type = 'PUTAWAY' and status = 'CANCELLED'
+  );
+
+  return v_n;
+end;
+$f$;
 
 /**
  * Retener un pallet: sale de su posición y se va a calidad.
@@ -211,6 +264,8 @@ begin
       'Calidad no tiene ni un espacio marcado. El jefe de bodega los marca desde Áreas';
   end if;
 
+  perform soltar_el_guardado(s.lpn_id, 'Retenido en calidad: ' || v_nota);
+
   perform post_movement(
     'MOVE', s.product_id, s.qty_base, s.location_id, v_hueco.id, s.lpn_id, s.lot,
     s.expiry_date, 'BLOQ_CAL', v_nota
@@ -225,8 +280,9 @@ $f$;
 /**
  * Sacarlo del inventario: al desguace, y de ahí no vuelve.
  *
- * El movimiento se va **sin destino** —`to_location_id` en nulo, que `post_movement` admite
- * desde la 0076 para la salida del camión—, y eso es el desguace entero: el saldo deja de
+ * El movimiento se va **sin destino** —`to_location_id` en nulo, que `post_movement` aplica
+ * sólo del lado que viene desde la 0022, y es como sale el camión desde la 0076—, y eso es el
+ * desguace entero: el saldo deja de
  * estar y el asiento queda con su motivo, su nota y su firma. No hace falta posición porque
  * no la hay: está fuera.
  *
@@ -289,6 +345,8 @@ begin
     raise exception
       'Eso está apartado para un pedido: termina el surtido o suéltalo antes de sacarlo';
   end if;
+
+  perform soltar_el_guardado(s.lpn_id, 'Al desguace: ' || v_motivo.name);
 
   perform post_movement(
     'ADJUST', s.product_id, s.qty_base, s.location_id, null, s.lpn_id, s.lot,
@@ -393,6 +451,24 @@ begin
     if not found then
       raise exception
         'Ese producto no tiene cara de picking, y lo que vuelve es menos de un pallet. El jefe de bodega la marca desde Áreas';
+    end if;
+    -- Las mismas comprobaciones que hace reordenar al dejar algo en un sitio: la cara puede
+    -- haberse llenado, haberse apartado o tener otro lote mientras esto estaba retenido.
+    if v_dest.status <> 'available' or v_dest.reserved_by_task_id is not null then
+      raise exception
+        'La cara de picking de ese producto, %, está apartada o fuera de servicio', v_dest.code;
+    end if;
+    if exists (
+      select 1 from stock st
+      join location l on l.id = st.location_id
+      where l.carril = v_dest.carril and st.qty_base > 0
+        and (st.product_id <> s.product_id or st.lot is distinct from s.lot)
+    ) then
+      raise exception
+        'En la cara de picking hay otro lote de ese producto. Hay que vaciarla antes de soltar esto';
+    end if;
+    if s.lpn_id is not null and pallets_que_caben(v_dest.id, s.product_id) <= 0 then
+      raise exception 'En la cara de picking, %, no cabe otro pallet', v_dest.code;
     end if;
   end if;
 
@@ -661,8 +737,123 @@ begin
 end;
 $f$;
 
+/**
+ * Y marcar un rango como calidad no retiene producto por la espalda.
+ *
+ * `reasignar_area` nunca mira si la posición tiene algo encima, y hasta hoy no importaba:
+ * mover una posición de almacén a picking no cambia lo que hay ahí. Con calidad sí importa, y
+ * mucho: de las 5,077 posiciones de almacén, 3,842 tienen producto. Marcar un rango ocupado
+ * dejaría ese producto retenido sin que nadie lo decidiera y sin una línea de por qué —fuera
+ * del reparto, fuera del surtido—, y desmarcarlo lo soltaría igual de callado.
+ *
+ * Así que las posiciones con producto no entran ni salen de calidad: primero se vacían, o se
+ * usa la pantalla de Calidad, que es la que lleva el motivo y la nota.
+ */
+create or replace function reasignar_area(p_location_ids uuid[], p_area_code text)
+returns integer language plpgsql security definer set search_path = public as $f$
+declare
+  v_area area;
+  v_almacen area;
+  v_caras uuid[];
+  v_reservas uuid[];
+  v_ocupadas text;
+  v_n integer;
+begin
+  if not has_role('supervisor', 'admin') then
+    raise exception 'Solo el jefe de bodega cambia las áreas';
+  end if;
+
+  select * into v_area from area where code = p_area_code and is_active;
+  if not found then
+    raise exception 'El área % no existe', p_area_code;
+  end if;
+
+  if p_area_code = 'CALIDAD' or exists (
+    select 1
+    from location_area la
+    join area a on a.id = la.area_id
+    where la.location_id = any(p_location_ids) and la.valid_to is null and a.code = 'CALIDAD'
+  ) then
+    select string_agg(distinct l.code, ', ' order by l.code) into v_ocupadas
+    from location l
+    join stock st on st.location_id = l.id and st.qty_base > 0
+    where l.id = any(p_location_ids);
+
+    if v_ocupadas is not null then
+      raise exception
+        'Estas posiciones tienen producto encima y no se pueden marcar ni desmarcar como calidad: %. Retener y soltar producto se hace desde la pantalla de Calidad',
+        v_ocupadas;
+    end if;
+  end if;
+
+  v_caras := p_location_ids;
+  v_reservas := '{}';
+
+  if p_area_code = 'PICKING' then
+    select coalesce(array_agg(l.id) filter (where l.cara), '{}'),
+           coalesce(array_agg(l.id) filter (where not l.cara), '{}')
+      into v_caras, v_reservas
+    from (
+      select
+        l.id,
+        case
+          when l.kind in ('rack_single', 'rack_double_deep')
+            then coalesce(l.depth_index, 1) = 1
+          when z.kind = 'floor'
+            then l.dist_despacho_m is null
+              or l.dist_despacho_m = (
+                select min(o.dist_despacho_m)
+                from location o
+                where o.carril = l.carril and o.retired_at is null
+              )
+          else true
+        end as cara
+      from location l
+      join lane la on la.id = l.lane_id
+      join zone z on z.id = la.zone_id
+      where l.id = any(p_location_ids)
+    ) l;
+
+    if array_length(v_reservas, 1) > 0 then
+      select * into v_almacen from area where code = 'ALMACEN' and is_active;
+      if not found then
+        raise exception 'No hay área de almacén activa donde dejar la reserva del carril';
+      end if;
+    end if;
+  end if;
+
+  update location_area set valid_to = clock_timestamp()
+  where location_id = any(v_caras) and valid_to is null and area_id <> v_area.id;
+
+  insert into location_area (location_id, area_id, valid_from)
+  select l.id, v_area.id, clock_timestamp()
+  from location l
+  where l.id = any(v_caras)
+    and not exists (
+      select 1 from location_area x where x.location_id = l.id and x.valid_to is null
+    );
+
+  get diagnostics v_n = row_count;
+
+  if array_length(v_reservas, 1) > 0 then
+    update location_area set valid_to = clock_timestamp()
+    where location_id = any(v_reservas) and valid_to is null and area_id <> v_almacen.id;
+
+    insert into location_area (location_id, area_id, valid_from)
+    select l.id, v_almacen.id, clock_timestamp()
+    from location l
+    where l.id = any(v_reservas)
+      and not exists (
+        select 1 from location_area x where x.location_id = l.id and x.valid_to is null
+      );
+  end if;
+
+  return v_n;
+end;
+$f$;
+
 grant select on motivo_de_desguace, en_calidad to authenticated;
 grant execute on function hueco_de_calidad, calidad_tiene_posiciones, es_de_calidad,
   mandar_a_calidad, mandar_al_desguace, devolver_de_calidad to authenticated;
 grant execute on function destino_valido(text), reordenar(text, text, text),
-  complete_putaway(uuid, text) to authenticated;
+  complete_putaway(uuid, text), reasignar_area(uuid[], text) to authenticated;

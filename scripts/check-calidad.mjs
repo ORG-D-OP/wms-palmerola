@@ -135,6 +135,14 @@ check(
   'y desde ahí se ven: calidad ya cuenta posiciones',
 )
 
+// --- marcar un rango ocupado no retiene nada por la espalda -------------------------------
+
+const ocupadaYa = await falla(`select reasignar_area(array[$1::uuid], 'CALIDAD')`, [origen.id])
+check(
+  ocupadaYa?.includes('tienen producto encima') && ocupadaYa?.includes(origen.code),
+  'una posición con producto no se marca como calidad: eso retendría sin motivo ni nota',
+)
+
 // --- retener -----------------------------------------------------------------------------
 
 const sinNota = await falla(`select * from mandar_a_calidad($1, '  ')`, [origen.code])
@@ -150,6 +158,34 @@ const sinPermiso = await falla(`select * from mandar_a_calidad($1, 'Mojado')`, [
 check(sinPermiso?.includes('supervisor'), 'retener no lo hace el auxiliar')
 await como(jefe)
 
+// El caso de verdad: el pallet viene mojado del camión, así que tiene una tarea de guardar
+// abierta y un hueco apartado para él.
+const { id: tareaDeGuardar } = await one(
+  `insert into task (type, status, product_id, qty_base, lpn_id, lot, from_location_id,
+                     to_location_id, priority)
+   values ('PUTAWAY', 'READY', $1, 500, (select id from lpn where code = 'PAL-CAL-1'), 'L1',
+           $2, $3, 100)
+   returning id`,
+  [galleta, origen.id, otro.id],
+)
+await db.query(`update location set reserved_by_task_id = $1 where id = $2`, [
+  tareaDeGuardar,
+  otro.id,
+])
+
+await db.query(`update task set status = 'IN_PROGRESS', assigned_to = $1 where id = $2`, [
+  auxiliar,
+  tareaDeGuardar,
+])
+const loAndaGuardando = await falla(`select * from mandar_a_calidad($1, 'Mojado')`, [origen.code])
+check(
+  loAndaGuardando?.includes('lo anda guardando'),
+  'al que ya empezó a guardar ese pallet no se le quita de las manos',
+)
+await db.query(`update task set status = 'READY', assigned_to = null where id = $1`, [
+  tareaDeGuardar,
+])
+
 const retenido = await one(`select * from mandar_a_calidad($1, 'Pallet mojado de la lluvia')`, [
   origen.code,
 ])
@@ -158,6 +194,19 @@ check(Number(retenido.cantidad) === 500, 'con todo lo que había encima')
 check(
   (await one(`select count(*)::int as n from stock where location_id = $1 and qty_base > 0`, [origen.id])).n === 0,
   'y su posición queda vacía',
+)
+
+const guardado = await one(`select status, closed_reason from task where id = $1`, [
+  tareaDeGuardar,
+])
+check(
+  guardado.status === 'CANCELLED' && guardado.closed_reason?.includes('Retenido en calidad'),
+  'y la tarea de guardar que tenía se cierra con su razón, no se queda huérfana',
+)
+check(
+  (await one(`select reserved_by_task_id from location where id = $1`, [otro.id]))
+    .reserved_by_task_id === null,
+  'con el hueco que estaba apartado para él de vuelta a la bolsa',
 )
 
 const ficha = await one(`select * from en_calidad where matricula = 'PAL-CAL-1'`)
@@ -177,6 +226,23 @@ check(
   reordenado?.includes('se suelta desde su pantalla'),
   'de calidad no se saca un pallet reordenando, sin motivo ni destino',
 )
+
+const { id: guardarEnCalidad } = await one(
+  `insert into task (type, status, product_id, qty_base, lot, from_location_id, to_location_id,
+                     priority, assigned_to)
+   values ('PUTAWAY', 'IN_PROGRESS', $1, 100, 'L1', $2, $3, 100, $4)
+   returning id`,
+  [jugo, tercero.id, otro.id, jefe],
+)
+const guardadoEnCalidad = await falla(`select * from complete_putaway($1, $2)`, [
+  guardarEnCalidad,
+  paraCalidad2.code,
+])
+check(
+  guardadoEnCalidad?.includes('producto retenido'),
+  'y guardando tampoco: el que anda con un pallet no lo deja en un espacio de calidad',
+)
+await db.query(`update task set status = 'CANCELLED' where id = $1`, [guardarEnCalidad])
 
 await dejar(otro.id, jugo, 'PAL-CAL-2', 500)
 const metido = await falla(`select * from reordenar($1, $2)`, [otro.code, paraCalidad2.code])
@@ -216,6 +282,34 @@ await dejar(tercero.id, galleta, 'PAL-CAL-3', 120)
 await one(`select * from mandar_a_calidad($1, 'Cajas golpeadas en la esquina')`, [tercero.code])
 const media = await one(`select * from devolver_de_calidad($1)`, ['PAL-CAL-3'])
 check(media.a === paraPicking.code, 'lo que es menos de un pallet vuelve a la cara de picking')
+
+// La cara de picking puede haber cambiado mientras el pallet estaba retenido: las mismas
+// comprobaciones que hace reordenar al dejar algo en un sitio.
+
+const caraDelJugo = await one(`${deArea('ALMACEN')} and l.code = 'F2-003-11'`)
+await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [caraDelJugo.id])
+await one(
+  `insert into stock (location_id, product_id, lot, qty_base) values ($1, $2, 'L9', 50)
+   returning id`,
+  [caraDelJugo.id, jugo],
+)
+await dejar(tercero.id, jugo, 'PAL-CAL-8', 120)
+await one(`select * from mandar_a_calidad($1, 'Cajas abiertas')`, ['PAL-CAL-8'])
+const otroLote = await falla(`select * from devolver_de_calidad($1)`, ['PAL-CAL-8'])
+check(
+  otroLote?.includes('otro lote'),
+  'si la cara de picking tiene otro lote, lo retenido no se suelta encima',
+)
+await one(`select * from mandar_al_desguace($1, 'MALAS_PRACTICAS')`, ['PAL-CAL-8'])
+
+await dejar(tercero.id, galleta, 'PAL-CAL-9', 120)
+await one(`select * from mandar_a_calidad($1, 'Cajas abiertas')`, ['PAL-CAL-9'])
+const noCabe = await falla(`select * from devolver_de_calidad($1)`, ['PAL-CAL-9'])
+check(
+  noCabe?.includes('no cabe otro pallet'),
+  'ni encima de una cara donde ya no cabe otro pallet',
+)
+await one(`select * from mandar_al_desguace($1, 'MALAS_PRACTICAS')`, ['PAL-CAL-9'])
 
 // --- el desguace -------------------------------------------------------------------------
 
