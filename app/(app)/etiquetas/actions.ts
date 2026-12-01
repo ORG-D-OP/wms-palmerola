@@ -85,7 +85,7 @@ const Matricula = z
   .string()
   .trim()
   .min(3, 'Escanea o escribe la matrícula del pallet.')
-  .max(32)
+  .max(32, 'Eso es muy largo para ser una matrícula: escanéala otra vez.')
   .transform((v) => v.toUpperCase())
 
 /**
