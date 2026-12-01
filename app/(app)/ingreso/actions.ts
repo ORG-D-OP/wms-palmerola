@@ -70,6 +70,29 @@ const Pedido = z
  */
 const AndenDeDescarga = z.uuid('Escoge el andén donde estás parado antes de recibir.')
 
+/**
+ * La matrícula del pallet, la de Nest o la que imprime el WMS.
+ *
+ * Los mensajes son para quien está en el andén con el lector en la mano: el campo de escaneo
+ * manda con Enter lo que haya dentro, así que una lectura a medias llega hasta aquí, y lo que
+ * salía era el texto de zod en inglés.
+ */
+const Matricula = z
+  .string()
+  .trim()
+  .min(4, 'La matrícula viene a medias: escanéala otra vez.')
+  .max(32, 'Eso es muy largo para ser una matrícula: escanéala otra vez.')
+
+/** El código de barras de una caja, que es lo que dice qué producto trae el pallet. */
+const CodigoDeCaja = z
+  .string()
+  .trim()
+  .min(3, 'Ese código viene a medias: escanéalo otra vez.')
+  .max(48, 'Eso es muy largo para ser un código de barras: escanéalo otra vez.')
+
+/** Las cajas que bajaron, contadas por quien las tiene delante. */
+const Cajas = z.coerce.number({ message: 'Escribe cuántas cajas hay, en números.' })
+
 export async function buscarIngreso(
   pedido: string,
 ): Promise<{ ok: true; doc: Documento } | Fail> {
@@ -152,9 +175,9 @@ export async function buscarIngreso(
 
 const Recibo = z.object({
   pedido: Pedido,
-  palletCode: z.string().trim().min(4).max(32),
+  palletCode: Matricula,
   dockLocationId: AndenDeDescarga,
-  barcode: z.string().trim().max(48).optional(),
+  barcode: z.string().trim().max(48, 'Eso no es un código de barras.').optional(),
 })
 
 export type Recibido = {
@@ -216,11 +239,11 @@ export async function recibirPallet(
  */
 const Correccion = z.object({
   pedido: Pedido,
-  palletCode: z.string().trim().min(4).max(32),
-  cajas: z.coerce
-    .number()
-    .positive('Si no bajo ninguna caja, avisa al jefe de bodega.')
-    .max(100_000),
+  palletCode: Matricula,
+  cajas: Cajas.positive('Si no bajo ninguna caja, avisa al jefe de bodega.').max(
+    100_000,
+    'Son demasiadas cajas para un pallet: revisa el número.',
+  ),
 })
 
 export async function corregirRecibo(
@@ -249,8 +272,8 @@ export async function corregirRecibo(
 // ---------------------------------------------------------------------------------------
 
 const Apertura = z.object({
-  origen: z.string().trim().max(60).optional(),
-  nota: z.string().trim().max(500).optional(),
+  origen: z.string().trim().max(60, 'El origen es de dónde viene, no el cuento entero.').optional(),
+  nota: z.string().trim().max(500, 'La nota es una línea, no un informe.').optional(),
 })
 
 export async function abrirSinAviso(
@@ -339,16 +362,19 @@ export async function ponerClase(productId: string, clase: string): Promise<{ ok
 
 const ReciboCiego = z.object({
   pedido: Pedido,
-  codigo: z.string().trim().min(3).max(48),
-  cases: z.coerce.number().positive().max(9999),
+  codigo: CodigoDeCaja,
+  cases: Cajas.positive('Escribe cuántas cajas hay.').max(
+    9999,
+    'Son demasiadas cajas para un pallet: revisa el número.',
+  ),
   dockLocationId: AndenDeDescarga,
   // Lo único que nadie puede reconstruir después es el vencimiento, y de ahí sale el FEFO.
   // El lote y la etiqueta del pallet van vacíos cuando no vienen impresos: un lote inventado
   // miente en una trazabilidad que después se usa de verdad, y muchos pallets llegan sin
   // etiqueta Nest legible.
-  lot: z.string().trim().max(40).optional(),
+  lot: z.string().trim().max(40, 'Ese lote es demasiado largo: revísalo.').optional(),
   expiry: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Escribe el vencimiento.'),
-  palletCode: z.union([z.literal(''), z.string().trim().min(4).max(32)]).optional(),
+  palletCode: z.union([z.literal(''), Matricula]).optional(),
 })
 
 export async function recibirSinAviso(
@@ -427,16 +453,19 @@ export async function cerrarIngreso(pedido: string, nota?: string): Promise<{ ok
  * que cada producto sale como su propio pallet con su matrícula y su posición.
  */
 const ProductoMixto = z.object({
-  codigo: z.string().trim().min(3).max(48),
-  cases: z.coerce.number().positive().max(9999),
-  lot: z.string().trim().max(40).optional(),
+  codigo: CodigoDeCaja,
+  cases: Cajas.positive('Escribe cuántas cajas hay.').max(
+    9999,
+    'Son demasiadas cajas para un pallet: revisa el número.',
+  ),
+  lot: z.string().trim().max(40, 'Ese lote es demasiado largo: revísalo.').optional(),
   expiry: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'Escribe el vencimiento.'),
 })
 
 const ReciboMixto = z.object({
   pedido: Pedido,
   dockLocationId: AndenDeDescarga,
-  palletCode: z.union([z.literal(''), z.string().trim().min(4).max(32)]).optional(),
+  palletCode: z.union([z.literal(''), Matricula]).optional(),
   productos: z
     .array(ProductoMixto)
     .min(2, 'Un pallet mixto lleva al menos dos productos.')

@@ -161,8 +161,12 @@ export async function cambiarAnden(anden: string) {
 }
 
 const Devolucion = z.object({
-  taskId: z.uuid(),
-  razon: z.string().trim().min(4, 'Escribe por qué vuelve a la cola.').max(200),
+  taskId: z.uuid('Esa tarea ya no está en la pantalla: vuelve a entrar.'),
+  razon: z
+    .string()
+    .trim()
+    .min(4, 'Escribe por qué vuelve a la cola.')
+    .max(200, 'La razón es una línea, no un informe.'),
 })
 
 /**
