@@ -23,7 +23,8 @@ export function Plano({ seleccionado }: { seleccionado?: string }) {
       />
       <p className="text-sm text-azul/60">
         Toca un cuadro para escogerlo. En piso agarra esa posición; en rack, el carril
-        completo, porque desde arriba los niveles son un solo cuadro.
+        completo, porque desde arriba los niveles son un solo cuadro. Tocar el plano empieza de
+        nuevo: deja la zona y el nivel en «cualquiera».
       </p>
     </div>
   )

@@ -317,4 +317,163 @@ check(
   `y queda la historia de los dos cambios, no solo el ultimo (${historia.n}/${historia.cerradas})`,
 )
 
+// ---------------------------------------------------------------------------------------
+// Una posicion sirve para una sola cosa (0135)
+// ---------------------------------------------------------------------------------------
+// El area y el uso son dos columnas y se contradicen: el uso manda. La pantalla ofrecia
+// cambiarlas por separado, asi que se podia dejar una posicion en el area de calidad y con
+// uso de pallets vacios, que es invisible para calidad. Ahora se declaran juntas.
+
+const destinos = (
+  await db.query(`select code, area_code, usage_code, guarda_producto from destino_de_posicion
+                  order by sort_order`)
+).rows
+check(destinos.length === 6, `para que sirve una posicion: seis respuestas (${destinos.length})`)
+check(
+  destinos.filter((d) => d.guarda_producto).every((d) => d.usage_code === 'PRODUCTO'),
+  'la que guarda producto lleva siempre el uso de producto',
+)
+check(
+  destinos.filter((d) => !d.guarda_producto).every((d) => d.area_code === 'RETORNABLES'),
+  'y la que no lo guarda cae siempre en retornables, que es lo unico que significa',
+)
+check(
+  !destinos.some((d) => ['DESGUACE', 'CONTENEDOR'].includes(d.area_code)),
+  'las areas virtuales no se ofrecen: no tienen posiciones que declarar',
+)
+
+const declarado = await one(
+  `select cambiadas, ya_estaban from declarar_posiciones('PICKING', 'F2-003')`,
+)
+check(declarado.cambiadas > 0, 'declarar un rango lo cambia y dice cuantas movio')
+const otraVez = await one(
+  `select cambiadas, ya_estaban from declarar_posiciones('PICKING', 'F2-003')`,
+)
+check(
+  otraVez.cambiadas === 0 && otraVez.ya_estaban > 0,
+  'y declararlo otra vez no es un error: dice que ya estaban asi',
+)
+await one(`select reasignar_area_donde('ALMACEN', 'F2-003') as n`)
+
+const corrugado = await one(
+  `select cambiadas from declarar_posiciones('CORRUGADO', 'F2-004-01')`,
+)
+check(corrugado.cambiadas === 1, 'declarar corrugado cambia la posicion')
+const quedoAsi = await one(
+  `select l.usage_code, a.code as area
+     from location l
+     join location_area lar on lar.location_id = l.id and lar.valid_to is null
+     join area a on a.id = lar.area_id
+    where l.code = 'F2-004-01'`,
+)
+check(
+  quedoAsi.usage_code === 'CORRUGADO' && quedoAsi.area === 'RETORNABLES',
+  'y escribe las dos columnas de golpe, no una sola',
+)
+
+// El cepo que esto cierra: con los dos controles sueltos se dejaba una posicion en el area de
+// calidad y con uso de pallets vacios, y `hueco_de_calidad` exige holds_product, asi que
+// calidad no la veia nunca. Por la via nueva esa combinacion no se puede ni escribir: el
+// destino trae las dos columnas atadas y no hay forma de dar una sin la otra.
+await one(`select declarar_posiciones('CALIDAD', 'F2-007-01') as x`)
+await one(`select declarar_posiciones('PALLET_VACIO', 'F2-007-01') as x`)
+const sinMezcla = await one(
+  `select p.holds_product, p.area_code from posicion_detalle p where p.code = 'F2-007-01'`,
+)
+check(
+  sinMezcla.holds_product === false && sinMezcla.area_code === 'RETORNABLES',
+  'declarar pallets vacios saca la posicion de calidad: no quedan las dos cosas a la vez',
+)
+check(
+  (await one(`select hueco_de_calidad($1) as h`, [producto])).h === null,
+  'y calidad no la ve, que es justo lo que antes no se notaba',
+)
+await one(`select declarar_posiciones('ALMACEN', 'F2-007-01') as x`)
+
+const andenDeclarado = await fails(`select declarar_posiciones('ALMACEN', null, 'staging')`)
+check(
+  andenDeclarado?.includes('de paso'),
+  'el anden no se declara: en almacen el motor mandaria pallets a la puerta',
+)
+
+const sinDestino = await fails(`select declarar_posiciones('LO_QUE_SEA', 'F2-005')`)
+check(sinDestino?.includes('Escoge para que'.replace('que', 'qué')), 'un destino inventado avisa')
+
+await como(auxiliar)
+const ajenoDeclara = await fails(`select declarar_posiciones('PICKING', 'F2-006')`)
+check(ajenoDeclara?.includes('Solo el jefe de bodega'), 'un auxiliar no declara nada')
+await como(jefe)
+
+// Los retornables no viven en `stock`, asi que el guardia de `reasignar_uso` no los ve: hay
+// que mirarlos aparte antes de devolver la posicion a producto.
+await one(`select contar_retornable('F2-004-01', 5) as q`)
+const conRetornables = await fails(`select declarar_posiciones('ALMACEN', 'F2-004-01')`)
+check(
+  conRetornables?.includes('retornables contados'),
+  'lo que tiene retornables contados no vuelve a producto sin vaciarlo',
+)
+await one(`select contar_retornable('F2-004-01', -5) as q`)
+const yaVacia = await one(`select cambiadas from declarar_posiciones('ALMACEN', 'F2-004-01')`)
+check(yaVacia.cambiadas === 1, 'y vaciada si vuelve')
+
+// ---------------------------------------------------------------------------------------
+// Un area virtual no dice «0 posiciones», dice lo que de verdad tiene (0135)
+// ---------------------------------------------------------------------------------------
+
+const desguace = await one(`select total, is_virtual, es_terminal, sacado from area_occupancy
+                            where code = 'DESGUACE'`)
+check(
+  desguace.is_virtual === true && desguace.es_terminal === true && desguace.sacado !== null,
+  'el desguace no cuenta posiciones: cuenta lo que ha salido por ahi',
+)
+const contenedor = await one(`select is_virtual, es_terminal, sacado from area_occupancy
+                              where code = 'CONTENEDOR'`)
+check(
+  contenedor.is_virtual === true && contenedor.sacado === null,
+  'y el contenedor de patio no cuenta nada todavia: nulo no es cero',
+)
+const real = await one(`select is_virtual, sacado from area_occupancy where code = 'ALMACEN'`)
+check(
+  real.is_virtual === false && real.sacado === null,
+  'un area real se sigue midiendo en posiciones y no en salidas',
+)
+
+// ---------------------------------------------------------------------------------------
+// Los cortes de la pantalla salen de la base, no de una lista escrita a mano (0135)
+// ---------------------------------------------------------------------------------------
+
+const cortes = (await db.query(`select tipo, valor, nombre, posiciones from criterio_de_rango`)).rows
+check(
+  cortes.every((c) => c.posiciones > 0),
+  'un corte que no agarra ninguna posicion no se ofrece',
+)
+check(
+  !cortes.some((c) => c.tipo === 'zona' && ['CUAR', 'DEVOL'].includes(c.valor)),
+  'y por eso las zonas vacias se van de los desplegables',
+)
+const clases = cortes.filter((c) => c.tipo === 'clase').map((c) => c.valor)
+check(
+  clases.includes('floor') && clases.includes('rack') && clases.includes('staging'),
+  'las clases con posiciones estan las tres',
+)
+const nivelesOfrecidos = cortes.filter((c) => c.tipo === 'nivel').map((c) => Number(c.valor))
+check(
+  nivelesOfrecidos.length === 7 && Math.min(...nivelesOfrecidos) === 0,
+  `los niveles salen de la base: del piso al 6 (${nivelesOfrecidos.length})`,
+)
+for (const corte of cortes) {
+  const real = (
+    await db.query(
+      corte.tipo === 'nivel'
+        ? `select array_length(posiciones_donde(null, null, $1), 1) as n`
+        : `select array_length(posiciones_donde(null, $1), 1) as n`,
+      [corte.valor],
+    )
+  ).rows[0]
+  if (real.n !== corte.posiciones) {
+    check(false, `el conteo de «${corte.nombre}» cuadra con lo que agarra (${real.n})`)
+  }
+}
+check(true, 'y lo que cada corte dice que agarra es lo que agarra de verdad')
+
 await db.close()

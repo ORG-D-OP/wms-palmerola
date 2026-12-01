@@ -3637,10 +3637,37 @@ export type Database = {
       area_occupancy: {
         Row: {
           code: string | null
+          es_terminal: boolean | null
           is_virtual: boolean | null
           name: string | null
           ocupadas: number | null
+          sacado: number | null
           total: number | null
+          unidades_fuera: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      criterio_de_rango: {
+        Row: {
+          nombre: string | null
+          orden: number | null
+          posiciones: number | null
+          tipo: string | null
+          valor: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      destino_de_posicion: {
+        Row: {
+          area_code: string | null
+          code: string | null
+          detalle: string | null
+          guarda_producto: boolean | null
+          name: string | null
+          sort_order: number | null
+          usage_code: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -5349,6 +5376,18 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      declarar_posiciones: {
+        Args: {
+          p_destino: string
+          p_nivel?: number
+          p_patron?: string
+          p_zona?: string
+        }
+        Returns: {
+          cambiadas: number
+          ya_estaban: number
+        }[]
       }
       desglose: {
         Args: { p_product_id: string; p_qty: number }
