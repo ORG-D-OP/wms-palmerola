@@ -1,0 +1,287 @@
+import { bootDb, check } from './lib/boot-db.mjs'
+
+/**
+ * Las devoluciones de ruta: entran a la jaula y el motivo dice a dónde van.
+ *
+ * Lo que aquí se fija: que registrar no levante tarea de guardar —que es lo que rompería el
+ * andén 15—, que el motivo mande el destino y se pueda cambiar a la hora de mirarlo, que
+ * calidad y desguace no pidan posición y picking y almacén sí, y que la hoja no pueda mover
+ * lo que ya no está en la jaula.
+ */
+const db = await bootDb()
+const one = async (sql, params) => (await db.query(sql, params)).rows[0]
+const todas = async (sql, params) => (await db.query(sql, params)).rows
+const falla = async (sql, params) =>
+  db.query(sql, params).then(
+    () => null,
+    (e) => e.message,
+  )
+
+const usuario = async (correo, rol) => {
+  const { id } = await one(`insert into auth.users (email) values ($1) returning id`, [correo])
+  await db.query(
+    `update profile set is_active = true, approved_at = now(), role = $2 where id = $1`,
+    [id, rol],
+  )
+  return id
+}
+
+const jefe = await usuario('jefe-dev@ejemplo.test', 'supervisor')
+const chequeador = await usuario('chq-dev@ejemplo.test', 'chequeador')
+const auxiliar = await usuario('aux-dev@ejemplo.test', 'auxiliar')
+const como = (id) => db.query(`select set_config('request.jwt.claim.sub', '${id}', false)`)
+
+// Una caja son 10 unidades, así que tres cajas son 30.
+const producto = async (sku) => {
+  const { id } = await one(
+    `insert into product (sku, name, base_uom) values ($1, $1, 'ST') returning id`,
+    [sku],
+  )
+  await one(
+    `insert into packaging_level (product_id, code, qty_base_units, is_pick_unit)
+     values ($1, 'CASE', 10, true) returning id`,
+    [id],
+  )
+  return id
+}
+
+await producto('DEV-1')
+
+await como(jefe)
+
+// ---------------------------------------------------------------------------------------
+// La jaula
+// ---------------------------------------------------------------------------------------
+
+const jaula = await one(`select * from jaula_de_devoluciones()`)
+check(jaula?.code === 'STG-AND-15', 'la jaula es la posición del andén con oficio de devoluciones')
+
+const motivos = await todas(`select * from motivo_de_devolucion order by sort_order`)
+check(motivos.length === 8, 'el catálogo arranca con ocho motivos')
+check(
+  motivos.every((m) => ['PICKING', 'ALMACEN', 'CALIDAD', 'DESGUACE'].includes(m.destino)),
+  'y cada uno dice a dónde manda el producto',
+)
+
+// ---------------------------------------------------------------------------------------
+// Registrar
+// ---------------------------------------------------------------------------------------
+
+await como(auxiliar)
+const noEsSuyo = await falla(
+  `select * from registrar_devolucion('DEV-1', 3, 'CLIENTE_CERRADO')`,
+)
+check(noEsSuyo?.includes('atiende el andén'), 'el auxiliar no registra devoluciones')
+
+await como(chequeador)
+const sinMotivo = await falla(`select * from registrar_devolucion('DEV-1', 3, 'INVENTADO')`)
+check(sinMotivo?.includes('Escoge por qué'), 'y sin un motivo del catálogo no entra nada')
+
+const sinCajas = await falla(`select * from registrar_devolucion('DEV-1', 0, 'CLIENTE_CERRADO')`)
+check(sinCajas?.includes('cuántas cajas'), 'ni sin decir cuántas cajas volvieron')
+
+const vuelta = await one(
+  `select * from registrar_devolucion('DEV-1', 3, 'CLIENTE_CERRADO', 'L-RUTA')`,
+)
+check(Number(vuelta.cantidad) === 30, 'tres cajas de diez son treinta unidades')
+check(vuelta.jaula === jaula.code, 'y entran a la jaula')
+
+check(
+  Number(
+    (
+      await one(`select coalesce(sum(qty_base), 0) as hay from stock where location_id = $1`, [
+        jaula.id,
+      ])
+    ).hay,
+  ) === 30,
+  'la existencia queda en la jaula de verdad, no sólo en la hoja',
+)
+check(
+  (await todas(`select * from task where from_location_id = $1`, [jaula.id])).length === 0,
+  'y no nace ninguna tarea de guardar: el producto se queda ahí hasta que lo miren',
+)
+
+const enLista = await one(`select * from en_la_jaula where id = $1`, [vuelta.devolucion_id])
+check(enLista?.destino === 'PICKING', 'la hoja dice a dónde lo manda su motivo')
+check(enLista.sku === 'DEV-1' && Number(enLista.por_caja) === 10, 'con su producto y su caja')
+
+// ---------------------------------------------------------------------------------------
+// Resolver
+// ---------------------------------------------------------------------------------------
+
+await como(chequeador)
+const noEvalua = await falla(`select * from resolver_devolucion($1)`, [vuelta.devolucion_id])
+check(noEvalua?.includes('del supervisor'), 'el que la recibe no es el que la evalúa')
+
+await como(jefe)
+const sinDecirDonde = await falla(`select * from resolver_devolucion($1)`, [vuelta.devolucion_id])
+check(sinDecirDonde?.includes('Escanea dónde'), 'a picking hay que decir dónde se dejó')
+
+// La cara tiene que ser la boca del carril: `reasignar_area` manda lo de adentro al almacén
+// porque lo de adentro no se surte (migración 0101). Y de alimento: DEV-1 no trae clase, así
+// que `grupo_del_producto` lo da por alimento, y un carril de no alimento lo rebota la misma
+// guarda que Reordenar. Sin este filtro la prueba depende de qué carril le toque.
+const bocaVacia = (excluidos = []) => `
+  select distinct on (l.carril) l.carril, l.id, l.code
+  from location l
+  join lane la on la.id = l.lane_id
+  join zone z on z.id = la.zone_id
+  where z.kind = 'floor' and l.retired_at is null and l.status = 'available'
+    and coalesce(l.grupo, 'ALIMENTO') = 'ALIMENTO'
+    and not exists (select 1 from stock s where s.location_id = l.id and s.qty_base > 0)
+    ${excluidos.map((c) => `and l.carril <> '${c}'`).join(' ')}
+  order by l.carril, l.dist_despacho_m nulls last, l.code`
+
+const caraDePicking = await one(`${bocaVacia()} limit 1`)
+await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [caraDePicking.id])
+
+const alAlmacen = await one(`
+  select l.code from location l
+  join location_area lar on lar.location_id = l.id and lar.valid_to is null
+  join area a on a.id = lar.area_id and a.code = 'ALMACEN'
+  where l.retired_at is null and l.status = 'available' limit 1`)
+
+const areaEquivocada = await falla(`select * from resolver_devolucion($1, $2)`, [
+  vuelta.devolucion_id,
+  alAlmacen.code,
+])
+check(
+  areaEquivocada?.includes('es de'),
+  'y si el motivo dice picking no vale dejarlo en el almacén: lo dice y nombra las dos áreas',
+)
+
+// La guarda de grupo, a propósito: DEV-1 no trae clase, así que es alimento, y una cara de
+// picking marcada en un carril de no alimento tiene que rebotarlo. Esto es lo que la prueba
+// tropezaba sin querer según qué carril le tocara, y nadie lo estaba comprobando.
+const caraDeJabon = await one(`
+  select distinct on (l.carril) l.carril, l.id, l.code
+  from location l
+  join lane la on la.id = l.lane_id
+  join zone z on z.id = la.zone_id
+  where z.kind = 'floor' and l.retired_at is null and l.status = 'available'
+    and l.grupo = 'NO_ALIMENTO'
+    and not exists (select 1 from stock s where s.location_id = l.id and s.qty_base > 0)
+  order by l.carril, l.dist_despacho_m nulls last, l.code
+  limit 1`)
+await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [caraDeJabon.id])
+
+const noEsSuZona = await falla(`select * from resolver_devolucion($1, $2)`, [
+  vuelta.devolucion_id,
+  caraDeJabon.code,
+])
+check(
+  noEsSuZona?.includes('sólo va lo que no es alimento'),
+  'y una cara de picking en la zona del jabón tampoco: eso es alimento',
+)
+
+const aPicking = await one(`select * from resolver_devolucion($1, $2)`, [
+  vuelta.devolucion_id,
+  caraDePicking.code,
+])
+check(aPicking.destino === 'PICKING' && aPicking.a === caraDePicking.code, 'y así sí entra')
+check(
+  Number(
+    (
+      await one(`select coalesce(sum(qty_base), 0) as hay from stock where location_id = $1`, [
+        caraDePicking.id,
+      ])
+    ).hay,
+  ) === 30,
+  'las treinta unidades están en la cara',
+)
+check(
+  (await todas(`select * from en_la_jaula where id = $1`, [vuelta.devolucion_id])).length === 0,
+  'y la devolución sale de la hoja',
+)
+
+const otraVez = await falla(`select * from resolver_devolucion($1, $2)`, [
+  vuelta.devolucion_id,
+  caraDePicking.code,
+])
+check(otraVez?.includes('ya se resolvió'), 'resolverla dos veces no mueve nada')
+
+// ---------------------------------------------------------------------------------------
+// Calidad, desguace, y cambiar de opinión
+// ---------------------------------------------------------------------------------------
+
+await como(chequeador)
+const averiada = await one(
+  `select * from registrar_devolucion('DEV-1', 2, 'AVERIADO_RUTA', 'L-RUTA')`,
+)
+
+await como(jefe)
+const sinEspacios = await falla(`select * from resolver_devolucion($1, null, null, 'Mojada')`, [
+  averiada.devolucion_id,
+])
+check(
+  sinEspacios?.includes('ni un espacio marcado'),
+  'sin espacios de calidad lo dice, y dice quién los marca',
+)
+
+const hueco = await one(`${bocaVacia([caraDePicking.carril])} limit 1`)
+await one(`select reasignar_area(array[$1::uuid], 'CALIDAD')`, [hueco.id])
+
+const sinNota = await falla(`select * from resolver_devolucion($1)`, [averiada.devolucion_id])
+check(sinNota?.includes('qué tiene ese producto'), 'a calidad no se manda nada sin decir qué tiene')
+
+const aCalidad = await one(`select * from resolver_devolucion($1, null, null, 'Caja aplastada')`, [
+  averiada.devolucion_id,
+])
+check(aCalidad.destino === 'CALIDAD', 'con la nota se va a calidad')
+check(aCalidad.a === hueco.code, 'y a un espacio de calidad de verdad, no a una lista')
+
+await como(chequeador)
+const vencida = await one(`select * from registrar_devolucion('DEV-1', 1, 'VENCIDO_RUTA')`)
+await como(jefe)
+const aDesguace = await one(`select * from resolver_devolucion($1)`, [vencida.devolucion_id])
+check(aDesguace.destino === 'DESGUACE', 'lo vencido se va al desguace sin preguntar dónde')
+check(aDesguace.a === 'fuera del inventario', 'y de ahí no vuelve')
+check(
+  Number(
+    (
+      await one(`select coalesce(sum(qty_base), 0) as hay from stock where location_id = $1`, [
+        jaula.id,
+      ])
+    ).hay,
+  ) === 0,
+  'la jaula queda vacía: el desguace se lleva el saldo',
+)
+
+await como(chequeador)
+const parecia = await one(`select * from registrar_devolucion('DEV-1', 1, 'CLIENTE_CERRADO')`)
+await como(jefe)
+const cambiada = await one(
+  `select * from resolver_devolucion($1, null, 'DESGUACE', 'Venía mojada del camión')`,
+  [parecia.devolucion_id],
+)
+check(
+  cambiada.destino === 'DESGUACE',
+  'el que la mira de cerca puede cambiar el destino: manda lo que de verdad pasó',
+)
+check(
+  (await one(`select destino_final from devolucion where id = $1`, [parecia.devolucion_id]))
+    .destino_final === 'DESGUACE',
+  'y eso es lo que queda apuntado, no lo que decía el motivo',
+)
+
+// ---------------------------------------------------------------------------------------
+// La hoja no mueve lo que no está
+// ---------------------------------------------------------------------------------------
+
+await como(chequeador)
+const fantasma = await one(`select * from registrar_devolucion('DEV-1', 4, 'SOBRANTE_RUTA')`)
+await db.query(`delete from stock where location_id = $1`, [jaula.id])
+
+await como(jefe)
+const noEsta = await falla(`select * from resolver_devolucion($1, $2)`, [
+  fantasma.devolucion_id,
+  caraDePicking.code,
+])
+check(noEsta?.includes('alguien ya la movió'), 'si ya no está en la jaula no se mueve de papel')
+
+check(
+  (await todas(`select * from verify_ledger()`)).length === 0,
+  'y el libro mayor cuadra después de todo esto',
+)
+
+await db.close()

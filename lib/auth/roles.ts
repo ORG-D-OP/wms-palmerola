@@ -57,6 +57,10 @@ const PERMISSIONS = {
   // La etiqueta la imprime quien está armando el pallet en el andén, que puede ser cualquiera
   // de los que descargan: si hubiera que llamar al jefe para cada pallet a granel, no se usa.
   'etiquetas:imprimir': ['auxiliar', 'chequeador', 'montacargista', 'supervisor', 'admin'],
+  // Lo que vuelve de ruta lo recibe el chequeador en el andén, como cualquier camión; pero
+  // decidir si eso se vuelve a vender no es suyo: eso lo mira el jefe, con la jaula delante.
+  'devoluciones:registrar': ['chequeador', 'supervisor', 'admin'],
+  'devoluciones:resolver': ['supervisor', 'admin'],
   'ingresos:administrar': ['chequeador', 'supervisor', 'admin'],
   'despachos:administrar': ['chequeador', 'supervisor', 'admin'],
   'areas:administrar': ['supervisor', 'admin'],

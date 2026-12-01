@@ -388,6 +388,58 @@ export type Database = {
         }
         Relationships: []
       }
+      devolucion: {
+        Row: {
+          destino_final: string | null
+          expiry_date: string | null
+          id: string
+          location_id: string
+          lot: string | null
+          motivo: string
+          nota: string | null
+          packaging_level_id: string | null
+          product_id: string
+          qty_base: number
+          registrada_at: string
+          registrada_por: string | null
+          resuelta_at: string | null
+          resuelta_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          destino_final?: string | null
+          expiry_date?: string | null
+          id?: string
+          location_id: string
+          lot?: string | null
+          motivo: string
+          nota?: string | null
+          packaging_level_id?: string | null
+          product_id: string
+          qty_base: number
+          registrada_at?: string
+          registrada_por?: string | null
+          resuelta_at?: string | null
+          resuelta_por?: string | null
+        }
+        Update: {
+          destino_final?: string | null
+          expiry_date?: string | null
+          id?: string
+          location_id?: string
+          lot?: string | null
+          motivo?: string
+          nota?: string | null
+          packaging_level_id?: string | null
+          product_id?: string
+          qty_base?: number
+          registrada_at?: string
+          registrada_por?: string | null
+          resuelta_at?: string | null
+          resuelta_por?: string | null
+        }
+        Relationships: []
+      }
       dock_door: {
         Row: {
           code: string
@@ -1215,6 +1267,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      motivo_de_devolucion: {
+        Row: {
+          code: string
+          destino: string
+          is_active: boolean
+          name: string
+          reason_code: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          destino: string
+          is_active?: boolean
+          name: string
+          reason_code: string
+          sort_order?: number
+        }
+        Update: {
+          code?: string
+          destino?: string
+          is_active?: boolean
+          name?: string
+          reason_code?: string
+          sort_order?: number
+        }
+        Relationships: []
       }
       order_line: {
         Row: {
@@ -3760,6 +3840,27 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      en_la_jaula: {
+        Row: {
+          destino: string | null
+          dias: number | null
+          expiry_date: string | null
+          id: string | null
+          jaula: string | null
+          lot: string | null
+          motivo: string | null
+          motivo_code: string | null
+          nota: string | null
+          por_caja: number | null
+          producto: string | null
+          qty_base: number | null
+          registrada_at: string | null
+          registrada_por: string | null
+          sku: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       estiba_vs_capacidad: {
         Row: {
           estiba_mas_pesada_kg: number | null
@@ -5610,6 +5711,42 @@ export type Database = {
         }
       }
       kpi_dias_atras: { Args: Record<PropertyKey, never>; Returns: number }
+      jaula_de_devoluciones: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          barcode: string
+          bay: number | null
+          carril: string | null
+          code: string
+          coord_x: number | null
+          coord_y: number | null
+          coord_z: number | null
+          created_at: string
+          depth_index: number
+          dist_despacho_m: number | null
+          grupo: string | null
+          id: string
+          kind: Database["public"]["Enums"]["location_type"]
+          lane_id: string
+          level: number
+          max_height_mm: number | null
+          max_pallets_stacked: number | null
+          max_weight_kg: number | null
+          pick_sequence: number | null
+          reserved_by_task_id: string | null
+          reserved_until: string | null
+          retired_at: string | null
+          status: Database["public"]["Enums"]["location_status"]
+          updated_at: string
+          usage_code: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "location"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       kpi_por_persona: {
         Args: { p_desde?: string; p_hasta?: string }
         Returns: {
@@ -6055,6 +6192,24 @@ export type Database = {
       }
       release_order: { Args: { p_order_id: string }; Returns: number }
       reloj_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
+      registrar_devolucion: {
+        Args: {
+          p_cajas: number
+          p_codigo: string
+          p_lote?: string
+          p_motivo: string
+          p_nota?: string
+          p_vence?: string
+        }
+        Returns: {
+          cantidad: number
+          devolucion_id: string
+          jaula: string
+          motivo: string
+          nombre: string
+          sku: string
+        }[]
+      }
       reordenar: {
         Args: { p_destino: string; p_origen: string; p_pallet?: string }
         Returns: {
@@ -6067,6 +6222,21 @@ export type Database = {
         }[]
       }
       reserva_de_hueco: { Args: never; Returns: string }
+      resolver_devolucion: {
+        Args: {
+          p_cambiar_a?: string
+          p_id: string
+          p_nota?: string
+          p_posicion?: string
+        }
+        Returns: {
+          a: string
+          cantidad: number
+          destino: string
+          nombre: string
+          sku: string
+        }[]
+      }
       rol_asignable: {
         Args: { p_role: Database["public"]["Enums"]["user_role"] }
         Returns: boolean
