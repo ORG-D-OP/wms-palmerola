@@ -603,6 +603,71 @@ const noEsMia = await falla(`select * from empezar_reabastecimiento($1, $2)`, [
 ])
 check(noEsMia?.includes('no es tuya'), 'ni la empieza quien no la tiene')
 
+// ---------------------------------------------------------------------------------------
+// Dos pallets del mismo producto en la reserva
+// ---------------------------------------------------------------------------------------
+// Medido a clic en producción el 01/12: la primera tarea de piso que agarró el auxiliar tenía
+// dos pallets del mismo producto detrás. Abrirla pedía la matrícula y la aceptaba; cerrarla
+// volvía a pedirla y la pantalla no la mandaba, teniendo el pallet a la vista. La tarea no se
+// podía cerrar de ninguna manera.
+
+await como(jefe)
+await limpiar()
+await dejar(cara.id, galleta, 'PAL-CARA-2', 15)
+await dejar(reserva.id, galleta, 'PAL-DOS-A', 100)
+await dejar(reserva.id, galleta, 'PAL-DOS-B', 100)
+
+await one(`select * from lanzar_reabastecimiento()`)
+const conDos = await one(`select * from task where type = 'REPLENISH'`)
+
+await como(aux1)
+await one(`select * from claim_next_task(array['REPLENISH']::task_type[])`)
+
+const cual = await falla(`select * from empezar_reabastecimiento($1, $2)`, [
+  conDos.id,
+  reserva.code,
+])
+check(cual?.includes('matrícula'), 'con dos pallets del mismo producto pregunta cuál es')
+
+const conMatricula = await one(`select * from empezar_reabastecimiento($1, $2, $3)`, [
+  conDos.id,
+  reserva.code,
+  'PAL-DOS-A',
+])
+check(conMatricula.pallet === 'PAL-DOS-A', 'y con la matrícula abre el que le dijeron')
+
+const cerrarCiego = await falla(`select * from completar_reabastecimiento($1, $2, $3)`, [
+  conDos.id,
+  reserva.code,
+  cara.code,
+])
+check(
+  cerrarCiego?.includes('matrícula'),
+  'cerrar sin decir cuál también pregunta: la pantalla tiene que mandar la que ya enseña',
+)
+
+const cerrada = await one(`select * from completar_reabastecimiento($1, $2, $3, $4)`, [
+  conDos.id,
+  reserva.code,
+  cara.code,
+  'PAL-DOS-A',
+])
+check(cerrada.pallet === 'PAL-DOS-A', 'y con ella se cierra, que es la salida que faltaba')
+check(
+  (await one(`select status from task where id = $1`, [conDos.id])).status === 'DONE',
+  'la tarea queda hecha',
+)
+check(
+  Number(
+    (
+      await one(`select coalesce(sum(qty_base), 0) as hay from stock where location_id = $1`, [
+        cara.id,
+      ])
+    ).hay,
+  ) === 115,
+  'y el pallet entero se subió encima de lo que quedaba en la cara',
+)
+
 check(
   (await todas(`select * from verify_ledger()`)).length === 0,
   'y el libro mayor cuadra después de todo esto',
