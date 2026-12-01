@@ -36,7 +36,11 @@ function fallo(error: { code?: string; message: string }): Fail {
   return { ok: false, error: toErrorResponse(error).body.error }
 }
 
-const Codigo = z.string().trim().min(3).max(32)
+const Codigo = z
+  .string()
+  .trim()
+  .min(3, 'Ese código viene a medias: escanéalo otra vez.')
+  .max(32, 'Eso es muy largo para ser un código: escanéalo otra vez.')
 
 /** Lo que el sistema cree que hay ahí. Es lo que la persona va a desmentir o confirmar. */
 export async function verLugar(codigo: string): Promise<{ ok: true; lineas: Linea[] } | Fail> {
@@ -79,10 +83,14 @@ export async function verLugar(codigo: string): Promise<{ ok: true; lineas: Line
 
 const Recuento = z.object({
   lugar: Codigo,
-  cajas: z.coerce.number().min(0, 'Escribe cuántas cajas hay, aunque sean cero.'),
-  sueltas: z.coerce.number().min(0, 'Las unidades sueltas no pueden ser menos que cero.'),
+  cajas: z.coerce
+    .number({ message: 'Escribe cuántas cajas hay, en números.' })
+    .min(0, 'Escribe cuántas cajas hay, aunque sean cero.'),
+  sueltas: z.coerce
+    .number({ message: 'Escribe cuántas unidades sueltas hay, en números.' })
+    .min(0, 'Las unidades sueltas no pueden ser menos que cero.'),
   pallet: Codigo.optional(),
-  tarea: z.string().uuid().optional(),
+  tarea: z.string().uuid('Se perdió el conteo de la pantalla: vuelve a entrar.').optional(),
   /**
    * Por qué no cuadra. Lo exige la base cuando lo contado no es lo que el sistema creía: un
    * ajuste de inventario mueve el saldo igual que un despacho, y despachar corto pide razón
