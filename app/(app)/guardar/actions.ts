@@ -110,7 +110,9 @@ export async function startPutaway(taskId: string, code: string) {
  */
 export async function buscarHueco(
   taskId: string,
-): Promise<{ ok: true; code: string; cara: Cara | null } | Fail> {
+): Promise<
+  { ok: true; code: string; cara: Cara | null } | (Fail & { yaNoEsTuya?: boolean })
+> {
   await requirePermission('inventario:mover')
   if (!z.uuid().safeParse(taskId).success) return { ok: false, error: 'Tarea inválida.' }
 
@@ -121,6 +123,10 @@ export async function buscarHueco(
 
   if (error) return fallo(error)
   if (!data) return { ok: false, error: 'No se pudo buscar hueco.' }
+
+  // Con aviso el hueco encontrado es de la otra franja de montacargas: la tarea ya volvió a
+  // la cola de quien sí puede hacerla, así que esta pantalla pide trabajo nuevo.
+  if (data.aviso) return { ok: false, error: data.aviso, yaNoEsTuya: true }
 
   return { ok: true, code: data.code, cara: await caraDe(supabase, data.code) }
 }
