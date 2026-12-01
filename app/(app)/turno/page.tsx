@@ -30,7 +30,7 @@ export default async function TurnoPage() {
       reparte
         ? supabase
             .from('disponibles')
-            .select('id, full_name, role, rol_trabajo, disponible, pause_note, anden')
+            .select('id, full_name, role, rol_trabajo, equipo, disponible, pause_note, anden')
             .order('full_name')
         : { data: null },
       // La carga por andén la ve todo el mundo, no sólo el jefe: desde la 0120 la gente se
@@ -98,6 +98,10 @@ export default async function TurnoPage() {
               // Lo que el jefe reparte es trabajo, así que lo que le importa es el rol con
               // el que cada quien está trabajando ahora, no su rango.
               rol: rolDe(p.rol_trabajo ?? p.role),
+              // Y con qué máquina anda, que decide qué tareas puede tomar: el de piso sólo
+              // hace piso y el de rack sólo rack. Sin verla, el jefe puede mandar al de piso
+              // a un andén donde lo que queda es todo de rack.
+              equipo: p.equipo,
               disponible: p.disponible ?? false,
               motivo: p.pause_note,
               anden: p.anden,

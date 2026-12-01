@@ -11,6 +11,8 @@ export type Persona = {
   id: string
   nombre: string
   rol: UserRole
+  /** El nombre del tipo de montacargas, o null a pie. */
+  equipo: string | null
   disponible: boolean
   motivo: string | null
   anden: string | null
@@ -41,6 +43,10 @@ export type EnMano = {
  * cambia a media mañana sin pedirle permiso a nadie. Para decidirlo no sirve saber que hay
  * 40 tareas abiertas en la bodega; sirve ver que 31 están en el andén 6 y que ahí hay una
  * sola persona. Por eso cada andén dice su carga, y cada opción del selector también.
+ *
+ * Y por eso cada quien dice con qué máquina anda: el de piso sólo hace tareas de piso y el de
+ * rack sólo de rack, así que mandar al de piso a un andén donde lo que queda es todo de rack
+ * es dejarlo sin trabajo sin que se vea por qué.
  *
  * Las tareas son del andén, no de la persona: al mover a alguien, lo que tenía asignado y no
  * había empezado vuelve a la cola de su andén para que se lo lleve quien quede ahí. Y a quien
@@ -137,6 +143,7 @@ export function Reparto({
                 <span className="block truncate">{p.nombre}</span>
                 <span className="block text-sm text-azul/60">
                   {ROLE_LABELS[p.rol]}
+                  {p.equipo ? ` · ${p.equipo}` : ''}
                   {p.disponible ? '' : ` · no disponible${p.motivo ? `: ${p.motivo}` : ''}`}
                 </span>
               </span>
