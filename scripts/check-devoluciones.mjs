@@ -118,13 +118,16 @@ const sinDecirDonde = await falla(`select * from resolver_devolucion($1)`, [vuel
 check(sinDecirDonde?.includes('Escanea dónde'), 'a picking hay que decir dónde se dejó')
 
 // La cara tiene que ser la boca del carril: `reasignar_area` manda lo de adentro al almacén
-// porque lo de adentro no se surte (migración 0101).
+// porque lo de adentro no se surte (migración 0101). Y de alimento: DEV-1 no trae clase, así
+// que `grupo_del_producto` lo da por alimento, y un carril de no alimento lo rebota la misma
+// guarda que Reordenar. Sin este filtro la prueba depende de qué carril le toque.
 const bocaVacia = (excluidos = []) => `
   select distinct on (l.carril) l.carril, l.id, l.code
   from location l
   join lane la on la.id = l.lane_id
   join zone z on z.id = la.zone_id
   where z.kind = 'floor' and l.retired_at is null and l.status = 'available'
+    and coalesce(l.grupo, 'ALIMENTO') = 'ALIMENTO'
     and not exists (select 1 from stock s where s.location_id = l.id and s.qty_base > 0)
     ${excluidos.map((c) => `and l.carril <> '${c}'`).join(' ')}
   order by l.carril, l.dist_despacho_m nulls last, l.code`
@@ -145,6 +148,30 @@ const areaEquivocada = await falla(`select * from resolver_devolucion($1, $2)`, 
 check(
   areaEquivocada?.includes('es de'),
   'y si el motivo dice picking no vale dejarlo en el almacén: lo dice y nombra las dos áreas',
+)
+
+// La guarda de grupo, a propósito: DEV-1 no trae clase, así que es alimento, y una cara de
+// picking marcada en un carril de no alimento tiene que rebotarlo. Esto es lo que la prueba
+// tropezaba sin querer según qué carril le tocara, y nadie lo estaba comprobando.
+const caraDeJabon = await one(`
+  select distinct on (l.carril) l.carril, l.id, l.code
+  from location l
+  join lane la on la.id = l.lane_id
+  join zone z on z.id = la.zone_id
+  where z.kind = 'floor' and l.retired_at is null and l.status = 'available'
+    and l.grupo = 'NO_ALIMENTO'
+    and not exists (select 1 from stock s where s.location_id = l.id and s.qty_base > 0)
+  order by l.carril, l.dist_despacho_m nulls last, l.code
+  limit 1`)
+await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [caraDeJabon.id])
+
+const noEsSuZona = await falla(`select * from resolver_devolucion($1, $2)`, [
+  vuelta.devolucion_id,
+  caraDeJabon.code,
+])
+check(
+  noEsSuZona?.includes('sólo va lo que no es alimento'),
+  'y una cara de picking en la zona del jabón tampoco: eso es alimento',
 )
 
 const aPicking = await one(`select * from resolver_devolucion($1, $2)`, [
