@@ -183,6 +183,16 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
                   {verCara ? 'Ver el camino' : 'Ya llegué: ver la cara del rack'}
                 </button>
               ) : null}
+              {/*
+                Tener destino no quiere decir que siga siendo tuyo. Desde la 0134 el hueco
+                apartado vence, así que un pallet que se quedó horas en el andén puede llegar y
+                encontrarlo ocupado: `complete_putaway` se niega y hasta ahora la pantalla no
+                ofrecía ninguna salida, porque este botón sólo salía cuando no había destino.
+              */}
+              <button type="button" onClick={otroHueco} disabled={pending} className={BOTON_SUAVE}>
+                <Icon name="search" />
+                Está ocupado: buscar otro hueco
+              </button>
             </div>
           ) : (
             /*
