@@ -98,7 +98,7 @@ export function Declarar({
       >
         {trabajando
           ? 'Cambiando...'
-          : `Cambiar ${plural(cuantas, 'la posición', 'las posiciones')}`}
+          : `Cambiar ${plural(cuantas, 'posición', 'posiciones')}`}
       </button>
 
       {resultado?.ok ? (
