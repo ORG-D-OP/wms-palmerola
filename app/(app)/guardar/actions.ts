@@ -132,8 +132,12 @@ export async function buscarHueco(
 }
 
 const Cierre = z.object({
-  taskId: z.uuid(),
-  razon: z.string().trim().min(4, 'Escribe por qué no se va a guardar.').max(200),
+  taskId: z.uuid('Se perdió la tarea de la pantalla: vuelve a entrar y tómala otra vez.'),
+  razon: z
+    .string()
+    .trim()
+    .min(4, 'Escribe por qué no se va a guardar.')
+    .max(200, 'La razón es una línea, no un informe.'),
 })
 
 /**

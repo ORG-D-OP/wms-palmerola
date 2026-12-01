@@ -6,9 +6,19 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { requirePermission } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/errors'
 
+/** El área no se teclea: la pone la pantalla. Si falta, lo que se perdió es la pantalla. */
+const AREA = 'No sé de qué área es el aviso: vuelve a entrar a la pantalla.'
+
+/** Un porcentaje y nada más: lo que se escriba fuera de ahí se contesta igual. */
+const RANGO = 'El aviso va de 1 a 100.'
+
 const Umbral = z.object({
-  area: z.string().trim().min(1).max(32),
-  pct: z.coerce.number().int().min(1, 'El aviso va de 1 a 100.').max(100, 'El aviso va de 1 a 100.'),
+  area: z.string().trim().min(1, AREA).max(32, AREA),
+  pct: z.coerce
+    .number({ message: RANGO })
+    .int(RANGO)
+    .min(1, RANGO)
+    .max(100, RANGO),
 })
 
 export async function ajustarAviso(_: unknown, datos: FormData) {

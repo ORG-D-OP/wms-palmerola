@@ -45,8 +45,9 @@ export default async function ConteosPage() {
     await Promise.all([
       supabase.from('zone').select('code, name, kind').order('code'),
       // Sólo las áreas que tienen posiciones. El desplegable ofrecía todas, las virtuales
-      // incluidas —calidad, desguace y contenedores—, y un conteo de un área sin una sola
-      // posición no cuenta nada.
+      // incluidas —el desguace y los contenedores—, y un conteo de un área sin una sola
+      // posición no cuenta nada. Calidad entra sola en cuanto tenga espacios marcados
+      // (migración 0132), y ahí sí hay algo que contar.
       supabase.from('area_occupancy').select('code, name, total').gt('total', 0).order('code'),
       supabase.from('conteos_pendientes').select('task_id, posicion, assigned_to, status'),
       supabase.from('inexactitud').select('*').order('conteos', { ascending: false }),

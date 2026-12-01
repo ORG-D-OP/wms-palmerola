@@ -5,9 +5,9 @@ import { z } from 'zod'
 export const MIN_LENGTH = 12
 
 export const PasswordSchema = z
-  .string()
+  .string({ message: 'Escribe la contraseña.' })
   .min(MIN_LENGTH, `Debe tener al menos ${MIN_LENGTH} caracteres`)
-  .max(128)
+  .max(128, 'La contraseña es demasiado larga.')
   .regex(/[a-z]/, 'Debe incluir una minúscula')
   .regex(/[A-Z]/, 'Debe incluir una mayúscula')
   .regex(/[0-9]/, 'Debe incluir un número')
@@ -15,7 +15,7 @@ export const PasswordSchema = z
 export const SetPasswordSchema = z
   .object({
     password: PasswordSchema,
-    confirm: z.string(),
+    confirm: z.string({ message: 'Escribe la contraseña dos veces.' }),
   })
   .refine((data) => data.password === data.confirm, {
     path: ['confirm'],

@@ -14,7 +14,11 @@ function fallo(error: { code?: string; message: string }): Fail {
   return { ok: false, error: toErrorResponse(error).body.error }
 }
 
-const Posicion = z.string().trim().min(2).max(32)
+const Posicion = z
+  .string()
+  .trim()
+  .min(2, 'Escanea la posición completa.')
+  .max(32, 'Eso no es una posición.')
 
 export async function buscarEspacio(
   codigo: string,
@@ -58,7 +62,9 @@ const Conteo = z.object({
     .number({ message: 'Escribe cuántas.' })
     .int('Las cuentas van de una en una: escribe un número entero.')
     .positive('Escribe cuántas, de 1 en adelante. Para quitar, usa «Quitar de aquí».'),
-  signo: z.union([z.literal(1), z.literal(-1)]),
+  signo: z.union([z.literal(1), z.literal(-1)], {
+    message: 'No sé si es para guardar o para quitar: vuelve a entrar a la pantalla.',
+  }),
 })
 
 export async function contarRetornable(
