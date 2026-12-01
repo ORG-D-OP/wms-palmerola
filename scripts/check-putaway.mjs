@@ -600,4 +600,31 @@ check(soloPiso.aviso?.includes('es de piso'), 'y se le dice que el de rack no ba
 const yaEsDePiso = await one(`select min_level::int as nivel from task where id = $1`, [aPie.id])
 check(yaEsDePiso.nivel === 0, 'y la tarea pasa a la cola de quien anda abajo')
 
+// El hueco apartado vence. Si no venciera, un pallet que se queda varado en el anden
+// secuestra su posicion para siempre: eso dejo 14 huecos muertos en la bodega de verdad.
+await db.query(`update location set status = 'available' where status = 'blocked'`)
+await db.query(`update location set reserved_by_task_id = null, reserved_until = null`)
+
+const huecoApartado = await one(`select suggest_putaway_location($1, 'L2601', '2027-04-24') as id`, [
+  productId,
+])
+await db.query(
+  `update location set reserved_by_task_id = $1, reserved_until = now() + interval '1 hour'
+    where id = $2`,
+  [aPie.id, huecoApartado.id],
+)
+
+const conPlazoVivo = await one(`select suggest_putaway_location($1, 'L2601', '2027-04-24') as id`, [
+  productId,
+])
+check(conPlazoVivo.id !== huecoApartado.id, 'un hueco apartado con el plazo vivo no se le ofrece a nadie mas')
+
+await db.query(`update location set reserved_until = now() - interval '1 minute' where id = $1`, [
+  huecoApartado.id,
+])
+const trasVencer = await one(`select suggest_putaway_location($1, 'L2601', '2027-04-24') as id`, [
+  productId,
+])
+check(trasVencer.id === huecoApartado.id, 'y pasado el plazo vuelve a estar libre, en vez de quedar muerto')
+
 await db.close()

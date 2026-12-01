@@ -1,18 +1,110 @@
--- Cuánto se le guarda un hueco a un pallet: una sola voz, y ningún hueco apartado de más
+-- El plazo del hueco apartado se dice en un solo sitio, y sirve para algo
+--
+-- Un hueco se aparta con vencimiento, `location.reserved_until`, para que un pallet que nunca
+-- llega no deje la posición muerta. Pero ese plazo **no lo leía nadie**: lo escriben
+-- `receive_pallet`, `buscar_hueco_otra_vez` y `reordenar`, y ninguna consulta lo miraba. El
+-- motor descartaba por `reserved_by_task_id is not null` y el vencimiento le daba igual, así
+-- que un hueco apartado no se soltaba nunca por tiempo: sólo al hacerse o cancelarse la
+-- tarea. Si el pallet se quedaba varado en el andén, su hueco quedaba secuestrado para
+-- siempre, y en el mapa se veía apartado durante días.
+--
+-- Aquí se cierra el círculo, en tres partes.
+--
+-- Robar un hueco vencido no atropella a nadie: `complete_putaway` ya se niega a cerrar sobre
+-- una posición apartada para otra tarea —«La posición % está apartada para otra tarea»— y
+-- quien se lo encuentre tiene el botón de buscar hueco otra vez, que es para exactamente eso.
+
+-- ---------------------------------------------------------------------------
+-- 1. El motor deja de ver apartado lo que ya venció
+-- ---------------------------------------------------------------------------
+
+create or replace function suggest_putaway_location(
+  p_product_id uuid,
+  p_lot text default null,
+  p_expiry date default null,
+  p_max_level smallint default null,
+  p_min_level smallint default null
+) returns uuid
+language sql stable security definer set search_path = public as $f$
+  with estiba as (
+    select total_weight_kg as peso
+    from pallet_config
+    where product_id = p_product_id and is_default
+    limit 1
+  ),
+  clase as materialized (select clase_abc(p_product_id) as c),
+  grupo as materialized (
+    select grupo_del_producto(p_product_id) as g,
+           (select bool_or(segrega_no_alimento) from site) as separa
+  ),
+  ajeno as materialized (
+    select distinct ol.carril
+    from stock otro
+    join location ol on ol.id = otro.location_id
+    where otro.qty_base > 0
+      and (otro.product_id <> p_product_id or otro.lot is distinct from p_lot)
+  ),
+  en_camino as materialized (
+    select distinct ol.carril
+    from location ol
+    join task t on t.id = ol.reserved_by_task_id
+    where t.status not in ('DONE', 'CANCELLED')
+      and ol.reserved_until >= now()
+      and (t.product_id is distinct from p_product_id or t.lot is distinct from p_lot)
+  )
+  select l.id
+  from location l
+  join lane la on la.id = l.lane_id
+  join location_usage u on u.code = l.usage_code
+  join location_area lar on lar.location_id = l.id and lar.valid_to is null
+  join area a on a.id = lar.area_id
+  join area_type tp on tp.code = a.type_code
+  left join stock s on s.location_id = l.id and s.qty_base > 0
+  left join estiba e on true
+  cross join clase
+  cross join grupo
+  where l.retired_at is null
+    and l.status = 'available'
+    and (l.reserved_by_task_id is null or l.reserved_until < now())
+    and u.holds_product
+    and a.is_active
+    and not tp.is_virtual
+    and a.code = 'ALMACEN'
+    and (p_max_level is null or coalesce(l.level, 0) <= p_max_level)
+    and (p_min_level is null or coalesce(l.level, 0) >= p_min_level)
+    and (l.max_weight_kg is null or e.peso is null or e.peso <= l.max_weight_kg)
+    and (not grupo.separa or l.grupo is null or l.grupo = grupo.g)
+    and pallets_que_caben(l.id, p_product_id) > 0
+    and not exists (select 1 from ajeno where ajeno.carril = l.carril)
+    and not exists (select 1 from en_camino where en_camino.carril = l.carril)
+  order by
+    (s.product_id is not null) desc,
+    coalesce(l.level, 0),
+    l.pick_sequence * case when clase.c = 'C' then -1 else 1 end nulls last,
+    l.code
+  limit 1;
+$f$;
+
+comment on function suggest_putaway_location(uuid, text, date, smallint, smallint) is
+  'Dónde va este pallet. `p_max_level` y `p_min_level` son la franja de la máquina de quien '
+  'va a hacer el viaje, los dos nulos por omisión: el recibo busca en toda la bodega porque '
+  'el pallet que entra todavía no es de nadie, y quien ya trae la tarea en la mano pide su '
+  'franja. Sin suelo el orden prefiere el nivel más bajo y devuelve piso siempre. Un hueco '
+  'apartado cuyo plazo ya venció vuelve a estar libre: lo aparta de nuevo quien lo pida.';
+
+grant execute on function suggest_putaway_location(uuid, text, date, smallint, smallint)
+  to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 2. El plazo se dice en un solo sitio
+-- ---------------------------------------------------------------------------
 --
 -- La 0131 sacó el plazo del código y lo puso en `site.hold_location_minutes`, que se lee con
 -- `reserva_de_hueco()`. Pero sólo cambió `receive_pallet`: `buscar_hueco_otra_vez` se quedó
 -- con su `now() + interval '2 hours'` escrito a mano, porque la 0129 la estaba reescribiendo
--- entera al mismo tiempo y el cambio se habría perdido.
---
--- Hoy los dos dicen lo mismo, 120 minutos, así que no se nota. Se notaría el día que se
--- cambie el parámetro: el hueco apartado al recibir el camión se soltaría al plazo nuevo y el
--- apartado desde la pantalla de guardar seguiría aguantando dos horas, sin que nada lo diga.
---
--- Y de paso se sueltan los huecos que quedaron apartados por tareas que ya murieron. Son 14
--- posiciones que vienen de vaciar la bodega para sembrar la existencia, el 24 y el 25 de
--- noviembre: la tarea quedó cancelada y el hueco se quedó marcado. En el mapa se ven
--- apartadas y el motor no las ofrece, así que son huecos muertos.
+-- entera al mismo tiempo y el cambio se habría perdido. Con la parte 1 eso deja de ser un
+-- detalle: el día que se cambie el parámetro, los huecos apartados desde la pantalla de
+-- guardar vencerían a otra hora que los apartados al recibir.
 
 drop function if exists buscar_hueco_otra_vez(uuid);
 
@@ -131,8 +223,14 @@ comment on function buscar_hueco_otra_vez(uuid) is
 grant execute on function buscar_hueco_otra_vez(uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Los huecos que guardaba una tarea que ya no existe
+-- 3. Los huecos que guardaba una tarea que ya no existe
 -- ---------------------------------------------------------------------------
+--
+-- 14 posiciones apartadas por tareas canceladas el 24 y el 25 de noviembre, con la razón
+-- «Bodega vaciada para sembrar la existencia». `cancelar_guardado` suelta el hueco desde la
+-- 0119, así que esto es residuo de haber vaciado la bodega por fuera de la aplicación, no un
+-- agujero de los flujos. La parte 1 las habría soltado igual al vencer, pero sin tarea viva
+-- detrás no tienen por qué seguir marcadas ni un minuto más.
 
 update location
 set reserved_by_task_id = null, reserved_until = null
