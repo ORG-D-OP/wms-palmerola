@@ -3646,6 +3646,21 @@ export type Database = {
         }
         Relationships: []
       }
+      en_calidad: {
+        Row: {
+          desde: string | null
+          expiry_date: string | null
+          lot: string | null
+          matricula: string | null
+          nota: string | null
+          posicion: string | null
+          producto: string | null
+          qty_base: number | null
+          quien: string | null
+          sku: string | null
+        }
+        Relationships: []
+      }
       estiba_vs_capacidad: {
         Row: {
           estiba_mas_pesada_kg: number | null
@@ -3935,6 +3950,16 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      motivo_de_desguace: {
+        Row: {
+          code: string | null
+          description: string | null
+          name: string | null
+          requires_note: boolean | null
+          sort_order: number | null
+        }
+        Relationships: []
       }
       picking_bajo: {
         Row: {
@@ -4868,6 +4893,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      calidad_tiene_posiciones: { Args: never; Returns: boolean }
       camion_completo: { Args: { p_order_id: string }; Returns: boolean }
       cancelar_guardado: {
         Args: { p_razon: string; p_task_id: string }
@@ -5193,12 +5219,24 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      devolver_de_calidad: {
+        Args: { p_codigo: string; p_pallet?: string }
+        Returns: {
+          a: string
+          cantidad: number
+          de: string
+          matricula: string
+          nombre: string
+          sku: string
+        }[]
+      }
       devolver_tarea: {
         Args: { p_razon: string; p_task_id: string }
         Returns: undefined
       }
       dias_antes_de_vencer: { Args: never; Returns: number }
       es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
+      es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
       es_rol_de_trabajo: {
         Args: { p_rol: Database["public"]["Enums"]["user_role"] }
         Returns: boolean
@@ -5290,6 +5328,7 @@ export type Database = {
         }[]
       }
       hoy_de_bodega: { Args: never; Returns: string }
+      hueco_de_calidad: { Args: { p_product_id: string }; Returns: string }
       huellas_de: {
         Args: { p_codigos: string[]; p_kind: string }
         Returns: Json
@@ -5379,6 +5418,28 @@ export type Database = {
           depth: number
           level: Database["public"]["Enums"]["packaging_code"]
           lpn_id: string
+        }[]
+      }
+      mandar_a_calidad: {
+        Args: { p_codigo: string; p_nota: string; p_pallet?: string }
+        Returns: {
+          a: string
+          cantidad: number
+          de: string
+          matricula: string
+          nombre: string
+          sku: string
+        }[]
+      }
+      mandar_al_desguace: {
+        Args: { p_codigo: string; p_motivo: string; p_nota?: string; p_pallet?: string }
+        Returns: {
+          cantidad: number
+          de: string
+          matricula: string
+          motivo: string
+          nombre: string
+          sku: string
         }[]
       }
       manda_sobre_personal: { Args: never; Returns: boolean }
