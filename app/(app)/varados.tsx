@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { Icon } from '@/components/ui/icon'
 import { fecha } from '@/lib/fechas'
 import { nombrePosicion } from '@/lib/posiciones'
@@ -40,9 +41,18 @@ export function Varados({ varados }: { varados: Varado[] }) {
         En celeste y no en rojo: no es un error del sistema, es trabajo pendiente. El rojo está
         autorizado sólo para errores.
       */}
+      {/*
+        Con la salida escrita. El panel enseñaba el pallet y nada más, y la forma de sacarlo
+        —Reordenar— no estaba dicha en ninguna parte: había que saberla. Un pallet se quedó
+        tres días en el andén 9 por eso.
+      */}
       <p className="rounded-xl bg-celeste/15 p-3 text-sm">
         {plural(varados.length, 'pallet se quedó', 'pallets se quedaron')} en un andén. Lo que
-        está ahí no lo cuenta el surtido ni la ocupación: hay que llevarlo a un hueco.
+        está ahí no lo cuenta el surtido ni la ocupación: hay que llevarlo a un hueco desde{' '}
+        <Link href="/reordenar" className="underline underline-offset-4">
+          Reordenar
+        </Link>
+        .
       </p>
 
       {/* En una línea y envolviendo, como la lista del cuadro del mapa: ahora el panel va a lo
@@ -63,10 +73,14 @@ export function Varados({ varados }: { varados: Varado[] }) {
               {v.lote ? ` · lote ${v.lote}` : ''}
               {v.vence ? ` · vence ${fecha(v.vence)}` : ''}
             </span>
+            {/*
+              Entrecomillada y con el «escribieron» delante. Sin eso, una razón de hace tres
+              días se lee como el estado de hoy: «No hay hueco de su grupo» parecía un
+              diagnóstico del sistema cuando había 740 huecos libres de ese grupo.
+            */}
             {v.razon ? (
               <span className="text-azul/60">
-                {v.razon}
-                {v.desde ? ` · desde ${fecha(v.desde)}` : ''}
+                Escribieron: «{v.razon}»{v.desde ? ` · ${fecha(v.desde)}` : ''}
               </span>
             ) : null}
           </li>
