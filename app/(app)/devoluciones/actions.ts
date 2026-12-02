@@ -57,6 +57,53 @@ const Vence = z
 
 const Nota = z.string().trim().max(500, 'Más corto: con una línea se entiende.').optional()
 
+export type Producto = {
+  sku: string
+  nombre: string
+  porCaja: number
+  /** Si lleva vencimiento hay que leerlo de la caja antes de mandar nada. */
+  fefo: boolean
+}
+
+/**
+ * Qué producto es ese código, antes de preguntar nada más.
+ *
+ * Hace falta porque el que está en el andén escanea un código de barras y no lo sabe leer:
+ * sin esto la pantalla enseñaba trece dígitos, le pedía las cajas, el motivo, el lote y el
+ * vencimiento, y sólo al final le decía que ese producto no existe. Y hay 81 códigos
+ * repetidos en el maestro, así que ver el nombre no es un lujo.
+ */
+export async function verProducto(codigo: string): Promise<{ ok: true; producto: Producto } | Fail> {
+  await requirePermission('devoluciones:registrar')
+
+  const parsed = Codigo.safeParse(codigo)
+  if (!parsed.success) return { ok: false, error: 'Escanea el código de la caja.' }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase
+    .rpc('producto_para_recibir', { p_codigo: parsed.data })
+    .single()
+
+  if (error) return fallo(error)
+  if (!data) return { ok: false, error: `${parsed.data} no es ningún producto.` }
+
+  const { data: caja } = await supabase
+    .from('packaging_level')
+    .select('qty_base_units')
+    .eq('id', data.case_id ?? '')
+    .maybeSingle()
+
+  return {
+    ok: true,
+    producto: {
+      sku: data.sku ?? '',
+      nombre: data.name ?? '',
+      porCaja: Number(caja?.qty_base_units ?? 0),
+      fefo: data.requires_fefo ?? false,
+    },
+  }
+}
+
 const Vuelta = z.object({
   codigo: Codigo,
   cajas: Cajas,
