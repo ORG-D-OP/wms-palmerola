@@ -177,10 +177,14 @@ function celdasRack(b: DefRack): { celdas: Celda[]; pasillos: [string, number][]
       const izquierda = frenteALaIzquierda(m, c, carriles)
       /*
         El pasillo del carril sale de la misma cuenta que decide cuál columna es el frente: es
-        el que da a su cara. No vale buscar el hueco libre más cercano, porque en un módulo
-        los dos carriles se dan la espalda y el hueco más cercano al fondo de uno es el
-        pasillo del de atrás: el fondo del último carril de abarrotes tiene el suyo a 3.4 m y
-        el de atrás a 2.1 m, así que medir por cercanía lo hace entrar por donde no se entra.
+        el que da a su cara.
+
+        No vale buscarlo midiendo, por dos razones. Una, que el hueco más cercano no es el
+        suyo: en un módulo los dos carriles se dan la espalda, y el fondo del último carril de
+        abarrotes tiene su pasillo a 3.4 m y el hueco de atrás a 2.2 m. Y dos, que un pasillo
+        de rack mide 3.2 m justos, los mismos que hay que pedirle a un hueco para que pase la
+        máquina: medido, el ancho cae en el último decimal a un lado o al otro, y dos de los
+        pasillos de verdad se pierden por ahí.
       */
       pasillos.push([
         `${b.code}-L${pad(carril, 2)}`,

@@ -305,6 +305,15 @@ function pisados(x1, y1, x2, y2) {
   return encima
 }
 
+// Un tramo es una raya sin grosor, y una raya no solapa nada: para preguntar por donde pasa
+// hay que darle un dedo de ancho. Un dedo y no mas, que si no toca el cuadro de al lado.
+const ROCE = 0.05
+
+// Un ejemplo de cada clase de fallo: enseñar solo el primero tapa a los demas, y lo que
+// importa saber es si el camino falla de una manera o de cuatro.
+const unoDeCada = () =>
+  [...new Map(fallos.map((f) => [f.tipo, f.texto])).values()].join(' / ')
+
 const DE_CUADRO = new Map(CUADROS.map((q) => [q.code, q]))
 const carrilDe = (code) => code.match(/^(.+-L\d+)-(B\d+)/)
 const ancho = RACK.pasillo / 2
@@ -313,7 +322,7 @@ const fallos = []
 function caminar(origen, destino) {
   const puntos = ruta(origen, destino)
   if (puntos.length < 2) {
-    fallos.push(`${origen} -> ${destino}: sin camino`)
+    fallos.push({ tipo: 'sin camino', texto: `${origen} -> ${destino}: sin camino` })
     return
   }
   for (let i = 0; i < puntos.length - 1; i++) {
@@ -327,7 +336,7 @@ function caminar(origen, destino) {
     const horizontal = y2 - y1 < 1e-9
     const vertical = x2 - x1 < 1e-9
     if (!horizontal && !vertical) {
-      fallos.push(`${origen} -> ${destino}: el tramo ${tramo} va en diagonal`)
+      fallos.push({ tipo: 'diagonal', texto: `${origen} -> ${destino}: el tramo ${tramo} va en diagonal` })
       continue
     }
 
@@ -335,11 +344,14 @@ function caminar(origen, destino) {
     // fondo de su carril se pasa por fuerza, que el carril es de doble profundidad.
     if (i === 0 || i === puntos.length - 2) {
       const propio = DE_CUADRO.get(claveDePlanta(i === 0 ? origen : destino))
-      const dentro = pisados(x1, y1, x2, y2)
+      const dentro = pisados(x1 - ROCE, y1 - ROCE, x2 + ROCE, y2 + ROCE)
       const ajenos = dentro.filter((q) => q.bloque !== propio?.bloque)
       if (ajenos.length > 0) {
         const que = i === 0 ? 'de salida' : 'de entrada'
-        fallos.push(`${origen} -> ${destino}: el tramo ${que} pisa ${ajenos[0].code}`)
+        fallos.push({
+          tipo: `tramo ${que}`,
+          texto: `${origen} -> ${destino}: el tramo ${que} pisa ${ajenos[0].code}`,
+        })
       }
       if (propio?.tipo === 'rack' && i === puntos.length - 2) {
         const suyo = carrilDe(propio.code)
@@ -348,16 +360,20 @@ function caminar(origen, destino) {
           return otro?.[1] !== suyo?.[1] || otro?.[2] !== suyo?.[2]
         })
         if (ajeno) {
-          fallos.push(
-            `${origen} -> ${destino}: entra atravesando ${ajeno.code}, que no es su carril`,
-          )
+          fallos.push({
+            tipo: 'carril ajeno',
+            texto: `${origen} -> ${destino}: entra atravesando ${ajeno.code}, que no es su carril`,
+          })
         }
         const orden = dentro
           .map((q) => ({ code: q.code, d: Math.min(Math.abs(q.x1 - a.x), Math.abs(q.x2 - a.x)) }))
           .sort((u, w) => u.d - w.d)
           .map((q) => q.code.slice(-1))
         if (orden.join('') !== orden.slice().sort().join('')) {
-          fallos.push(`${origen} -> ${destino}: entra por el fondo (${orden.join(' luego ')})`)
+          fallos.push({
+            tipo: 'por el fondo',
+            texto: `${origen} -> ${destino}: entra por el fondo (${orden.join(' luego ')})`,
+          })
         }
       }
       continue
@@ -368,13 +384,17 @@ function caminar(origen, destino) {
     const Y1 = horizontal ? y1 - ancho : y1
     const Y2 = horizontal ? y2 + ancho : y2
     if (X1 < 0 || Y1 < 0 || X2 > NAVE.ancho || Y2 > NAVE.alto) {
-      fallos.push(`${origen} -> ${destino}: el tramo ${tramo} se sale de la nave`)
+      fallos.push({
+        tipo: 'fuera de la nave',
+        texto: `${origen} -> ${destino}: el tramo ${tramo} se sale de la nave`,
+      })
     }
     const encima = pisados(X1, Y1, X2, Y2)
     if (encima.length > 0) {
-      fallos.push(
-        `${origen} -> ${destino}: por el tramo ${tramo} no cabe la maquina (pisa ${encima[0].code})`,
-      )
+      fallos.push({
+        tipo: 'no cabe',
+        texto: `${origen} -> ${destino}: por el tramo ${tramo} no cabe la maquina (pisa ${encima[0].code})`,
+      })
     }
   }
 }
@@ -389,7 +409,7 @@ for (const destino of TODOS) {
 check(
   fallos.length === 0,
   `la ruta a cada uno de los ${TODOS.length} cuadros va por donde cabe la maquina${
-    fallos.length ? ` (${fallos.length} no: ${fallos[0]})` : ''
+    fallos.length ? ` (${fallos.length} no: ${unoDeCada()})` : ''
   }`,
 )
 
@@ -403,7 +423,9 @@ for (const origen of ['F3-001-01', 'F4-037-17', 'F5-014-19', 'F7-032-11']) {
 }
 check(
   fallos.length === 0,
-  `y la que sale de una posicion tambien${fallos.length ? ` (${fallos.length} no: ${fallos[0]})` : ''}`,
+  `y la que sale de una posicion tambien${
+    fallos.length ? ` (${fallos.length} no: ${unoDeCada()})` : ''
+  }`,
 )
 
 /*
