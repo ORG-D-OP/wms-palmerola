@@ -4,7 +4,11 @@ import {
   cajas,
   claveDePlanta,
   colorPlanimetria,
+  huella,
+  NAVE,
   PLANIMETRIA,
+  RACK,
+  ruta,
 } from '../lib/warehouse/plano.ts'
 
 
@@ -246,6 +250,191 @@ check(tres.length === 3, `con tres pallets son tres cajas (son ${tres.length})`)
 check(
   new Set(tres.map((c) => c.y)).size === 3 && Math.min(...tres.map((c) => c.y)) === 0,
   'y cada una va a su altura, la primera en el suelo',
+)
+
+/*
+  La ruta no puede ofrecer lo que la maquina no puede recorrer.
+
+  El plano deja una franja libre contra cada pared y la lista de pasillos las llevaba escritas
+  a mano como si fueran pasillos de verdad. Medidas, son de 0.56 m la de la izquierda y de
+  0.73 m la de la derecha, contra los 3.2 m con que se diseno el pasillo del rack: por ahi no
+  pasa un montacargas ni un burro, y la ruta mandaba a la gente por ahi.
+
+  Aqui no se comprueba la lista: se comprueba el camino. A cada tramo se le ensancha el ancho
+  de la maquina y se le pide que no toque ni un cuadro ni se salga de la nave. Un tramo que
+  solo cabe sin ensanchar no cabe.
+*/
+const CUADROS = BLOQUES.flatMap((b) =>
+  b.celdas.map((c) => ({ ...huella(c), code: c.code, bloque: b.code, tipo: b.tipo })),
+)
+
+// Un indice de un metro: son 3,373 cuadros y miles de caminos, y cruzarlos todos no acaba.
+const REJILLA = new Map()
+const llave = (i, j) => `${i}:${j}`
+for (const q of CUADROS) {
+  for (let i = Math.floor(q.x1); i <= Math.floor(q.x2); i++) {
+    for (let j = Math.floor(q.y1); j <= Math.floor(q.y2); j++) {
+      const lista = REJILLA.get(llave(i, j)) ?? []
+      lista.push(q)
+      REJILLA.set(llave(i, j), lista)
+    }
+  }
+}
+
+// Los pasillos del rack miden 3.2 m justos, asi que rozar no es pisar: el solape tiene que ser
+// de verdad y no el redondeo del ultimo decimal.
+const HOLGURA = 1e-6
+
+function pisados(x1, y1, x2, y2) {
+  const vistos = new Set()
+  const encima = []
+  for (let i = Math.floor(x1); i <= Math.floor(x2); i++) {
+    for (let j = Math.floor(y1); j <= Math.floor(y2); j++) {
+      for (const q of REJILLA.get(llave(i, j)) ?? []) {
+        if (vistos.has(q.code)) continue
+        vistos.add(q.code)
+        if (
+          Math.min(x2, q.x2) - Math.max(x1, q.x1) > HOLGURA &&
+          Math.min(y2, q.y2) - Math.max(y1, q.y1) > HOLGURA
+        ) {
+          encima.push(q)
+        }
+      }
+    }
+  }
+  return encima
+}
+
+const DE_CUADRO = new Map(CUADROS.map((q) => [q.code, q]))
+const carrilDe = (code) => code.match(/^(.+-L\d+)-(B\d+)/)
+const ancho = RACK.pasillo / 2
+const fallos = []
+
+function caminar(origen, destino) {
+  const puntos = ruta(origen, destino)
+  if (puntos.length < 2) {
+    fallos.push(`${origen} -> ${destino}: sin camino`)
+    return
+  }
+  for (let i = 0; i < puntos.length - 1; i++) {
+    const a = puntos[i]
+    const b = puntos[i + 1]
+    const x1 = Math.min(a.x, b.x)
+    const x2 = Math.max(a.x, b.x)
+    const y1 = Math.min(a.y, b.y)
+    const y2 = Math.max(a.y, b.y)
+    const tramo = `(${a.x.toFixed(2)}, ${a.y.toFixed(2)})-(${b.x.toFixed(2)}, ${b.y.toFixed(2)})`
+    const horizontal = y2 - y1 < 1e-9
+    const vertical = x2 - x1 < 1e-9
+    if (!horizontal && !vertical) {
+      fallos.push(`${origen} -> ${destino}: el tramo ${tramo} va en diagonal`)
+      continue
+    }
+
+    // Salir de la posicion y entrar en ella pasa por los cuadros de su propio bloque: por el
+    // fondo de su carril se pasa por fuerza, que el carril es de doble profundidad.
+    if (i === 0 || i === puntos.length - 2) {
+      const propio = DE_CUADRO.get(claveDePlanta(i === 0 ? origen : destino))
+      const dentro = pisados(x1, y1, x2, y2)
+      const ajenos = dentro.filter((q) => q.bloque !== propio?.bloque)
+      if (ajenos.length > 0) {
+        const que = i === 0 ? 'de salida' : 'de entrada'
+        fallos.push(`${origen} -> ${destino}: el tramo ${que} pisa ${ajenos[0].code}`)
+      }
+      if (propio?.tipo === 'rack' && i === puntos.length - 2) {
+        const suyo = carrilDe(propio.code)
+        const ajeno = dentro.find((q) => {
+          const otro = carrilDe(q.code)
+          return otro?.[1] !== suyo?.[1] || otro?.[2] !== suyo?.[2]
+        })
+        if (ajeno) {
+          fallos.push(
+            `${origen} -> ${destino}: entra atravesando ${ajeno.code}, que no es su carril`,
+          )
+        }
+        const orden = dentro
+          .map((q) => ({ code: q.code, d: Math.min(Math.abs(q.x1 - a.x), Math.abs(q.x2 - a.x)) }))
+          .sort((u, w) => u.d - w.d)
+          .map((q) => q.code.slice(-1))
+        if (orden.join('') !== orden.slice().sort().join('')) {
+          fallos.push(`${origen} -> ${destino}: entra por el fondo (${orden.join(' luego ')})`)
+        }
+      }
+      continue
+    }
+
+    const X1 = horizontal ? x1 : x1 - ancho
+    const X2 = horizontal ? x2 : x2 + ancho
+    const Y1 = horizontal ? y1 - ancho : y1
+    const Y2 = horizontal ? y2 + ancho : y2
+    if (X1 < 0 || Y1 < 0 || X2 > NAVE.ancho || Y2 > NAVE.alto) {
+      fallos.push(`${origen} -> ${destino}: el tramo ${tramo} se sale de la nave`)
+    }
+    const encima = pisados(X1, Y1, X2, Y2)
+    if (encima.length > 0) {
+      fallos.push(
+        `${origen} -> ${destino}: por el tramo ${tramo} no cabe la maquina (pisa ${encima[0].code})`,
+      )
+    }
+  }
+}
+
+const TODOS = [...new Set(CUADROS.map((q) => claveDePlanta(q.code)))]
+const DE_RACK = TODOS.filter((c) => c.startsWith('R-'))
+
+for (const destino of TODOS) {
+  caminar('STG-AND-13', destino)
+  caminar('STG-AND-15', destino)
+}
+check(
+  fallos.length === 0,
+  `la ruta a cada uno de los ${TODOS.length} cuadros va por donde cabe la maquina${
+    fallos.length ? ` (${fallos.length} no: ${fallos[0]})` : ''
+  }`,
+)
+
+fallos.length = 0
+for (const origen of DE_RACK) {
+  caminar(origen, 'F1-001-01')
+  caminar(origen, 'R-SNK-L13-B16-P2')
+}
+for (const origen of ['F3-001-01', 'F4-037-17', 'F5-014-19', 'F7-032-11']) {
+  caminar(origen, 'R-ABA-L01-B08-P2')
+}
+check(
+  fallos.length === 0,
+  `y la que sale de una posicion tambien${fallos.length ? ` (${fallos.length} no: ${fallos[0]})` : ''}`,
+)
+
+/*
+  Y las medidas, para que el dia que alguien ensanche un bloque se vea aqui y no en el anden:
+  el unico hueco que cruza la nave de pared a pared es el de en medio.
+*/
+function bandas(proyectar, largo) {
+  const ocupado = CUADROS.map(proyectar).sort((u, w) => u[0] - w[0])
+  const libres = []
+  let hasta = 0
+  for (const [a, b] of ocupado) {
+    if (a > hasta) libres.push([hasta, a])
+    hasta = Math.max(hasta, b)
+  }
+  if (hasta < largo) libres.push([hasta, largo])
+  return libres
+}
+const verticales = bandas((q) => [q.x1, q.x2], NAVE.ancho)
+const pasantes = verticales.filter(([a, b]) => b - a >= RACK.pasillo)
+check(
+  pasantes.length === 1,
+  `un solo hueco cruza la nave entera (son ${pasantes.length}: ${pasantes
+    .map(([a, b]) => `${a.toFixed(2)}-${b.toFixed(2)}`)
+    .join(', ')})`,
+)
+const pared = [verticales[0], verticales[verticales.length - 1]]
+check(
+  pared.every(([a, b]) => b - a < RACK.pasillo),
+  `los margenes contra las paredes no son pasillos (${pared
+    .map(([a, b]) => `${(b - a).toFixed(2)} m`)
+    .join(' y ')}, contra ${RACK.pasillo} m)`,
 )
 
 await db.close()

@@ -238,10 +238,12 @@ function guiado(
   origen?: string,
   destino?: string,
 ) {
-  const fin = destino ? ubicar(destino) : null
+  if (!destino) return
+  const fin = ubicar(destino)
   if (!fin) return
   // Sin origen explicito, se traza desde el anden de descarga mas cercano.
-  const ini = ubicar(origen ?? andenMasCercano(fin))
+  const salida = origen ?? andenMasCercano(fin)
+  const ini = ubicar(salida)
   const aPantalla = (p: Punto) => ({ x: p.x * v.escala + v.x, y: p.y * v.escala + v.y })
 
   ctx.save()
@@ -249,7 +251,7 @@ function guiado(
   ctx.lineCap = 'round'
 
   if (ini) {
-    const puntos = ruta(ini, fin).map(aPantalla)
+    const puntos = ruta(salida, destino).map(aPantalla)
     const arranque = puntos[0]
     const trazo = () => {
       if (!arranque) return
@@ -287,7 +289,7 @@ function guiado(
   }
 
   const centro = aPantalla(fin)
-  const celda = rectangulo(destino!)
+  const celda = rectangulo(destino)
   const ancho = Math.max(MARCA_MINIMA, (celda?.w ?? 0) * v.escala)
   const alto = Math.max(MARCA_MINIMA, (celda?.h ?? 0) * v.escala)
   const x = centro.x - ancho / 2

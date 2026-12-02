@@ -160,10 +160,11 @@ function frenteALaIzquierda(m: Modulo, c: number, carriles: number) {
   return m.pared ? m.pared === 'derecha' : c < carriles / 2
 }
 
-function celdasRack(b: DefRack): Celda[] {
+function celdasRack(b: DefRack): { celdas: Celda[]; pasillos: [string, number][] } {
   const f = FRANJAS.racks
   const pasoY = f.alto / b.bahias
   const celdas: Celda[] = []
+  const pasillos: [string, number][] = []
   let x = b.x
   // Los carriles se numeran de corrido por toda la zona, igual que los genera la base.
   let carril = 0
@@ -174,6 +175,17 @@ function celdasRack(b: DefRack): Celda[] {
     for (let c = 0; c < carriles; c++) {
       carril++
       const izquierda = frenteALaIzquierda(m, c, carriles)
+      /*
+        El pasillo del carril sale de la misma cuenta que decide cuál columna es el frente: es
+        el que da a su cara. No vale buscar el hueco libre más cercano, porque en un módulo
+        los dos carriles se dan la espalda y el hueco más cercano al fondo de uno es el
+        pasillo del de atrás: el fondo del último carril de abarrotes tiene el suyo a 3.4 m y
+        el de atrás a 2.1 m, así que medir por cercanía lo hace entrar por donde no se entra.
+      */
+      pasillos.push([
+        `${b.code}-L${pad(carril, 2)}`,
+        izquierda ? x - RACK.pasillo / 2 : x + m.ancho + RACK.pasillo / 2,
+      ])
       for (let p = 0; p < FONDO_POR_CARRIL; p++) {
         const columna = c * FONDO_POR_CARRIL + (izquierda ? p : FONDO_POR_CARRIL - 1 - p)
         for (let r = 0; r < b.bahias; r++) {
@@ -189,8 +201,11 @@ function celdasRack(b: DefRack): Celda[] {
     }
     x += m.ancho + RACK.pasillo
   }
-  return celdas
+  return { celdas, pasillos }
 }
+
+/** Los racks se recorren una sola vez: de ahí salen sus cuadros y sus pasillos. */
+const RACK_DIBUJADO = RACKS.map((b) => ({ def: b, ...celdasRack(b) }))
 
 export const BLOQUES: Bloque[] = [
   ...PISO.map((b) => ({
@@ -201,14 +216,14 @@ export const BLOQUES: Bloque[] = [
     ancho: b.ancho,
     celdas: celdasPiso(b),
   })),
-  ...RACKS.map((b) => ({
+  ...RACK_DIBUJADO.map(({ def: b, celdas }) => ({
     code: b.code,
     tipo: 'rack' as const,
     franja: 'racks' as const,
     niveles: b.niveles,
     x: b.x,
     ancho: b.modulos.reduce((a, m) => a + m.ancho, 0) + RACK.pasillo * (b.modulos.length - 1),
-    celdas: celdasRack(b),
+    celdas,
   })),
   ...PREPARACION.map((b) => ({
     code: b.code,
@@ -414,29 +429,124 @@ export function andenMasCercano(p: Punto): string {
   return `STG-AND-${String(mejor).padStart(2, '0')}`
 }
 
-/** Pasillos libres por donde circula el montacargas, en metros. */
-const CORREDORES_H = [6.5, 23.2, 44, 67.7, 85]
-/** Pasillo central entre F3 y F4, más los dos márgenes contra las paredes. */
-const CORREDORES_V = [0.7, 51.45, 107.3]
+/** El carril al que pertenece una posición de rack: `R-ABA-L03-B07-N2-P1` es `R-ABA-L03`. */
+const CARRIL_RE = /^(.+-L\d+)-/
+
+/** El pasillo por el que se entra a un carril de rack. En piso no hay: se circula por el suelo. */
+const PASILLO_DE_CARRIL = new Map(RACK_DIBUJADO.flatMap((r) => r.pasillos))
+
+function pasilloDeEntrada(code: string): number | undefined {
+  const carril = code.match(CARRIL_RE)
+  return carril?.[1] === undefined ? undefined : PASILLO_DE_CARRIL.get(carril[1])
+}
+
+/**
+ * La huella de verdad de un cuadro. El dibujo los encoge un `HUECO` por lado para que se vean
+ * separados, y medir pasillos contra el cuadro encogido los ensancha un palmo de más.
+ */
+export function huella(c: Celda): { x1: number; x2: number; y1: number; y2: number } {
+  const dx = (c.w * HUECO) / (1 - 2 * HUECO)
+  const dy = (c.h * HUECO) / (1 - 2 * HUECO)
+  return { x1: c.x - dx, x2: c.x + c.w + dx, y1: c.y - dy, y2: c.y + c.h + dy }
+}
+
+/** Las bandas de un eje donde no cae ni un cuadro, de pared a pared. */
+function bandasLibres(
+  proyectar: (c: Celda) => [number, number],
+  largo: number,
+): [number, number][] {
+  const ocupado = BLOQUES.flatMap((b) => b.celdas)
+    .map(proyectar)
+    .sort((p, q) => p[0] - q[0])
+  const libres: [number, number][] = []
+  let hasta = 0
+  for (const [a, b] of ocupado) {
+    if (a > hasta) libres.push([hasta, a])
+    hasta = Math.max(hasta, b)
+  }
+  if (hasta < largo) libres.push([hasta, largo])
+  return libres
+}
+
+/**
+ * Los huecos de un eje por los que cabe la máquina, por su centro. El ancho que hace falta es
+ * el del pasillo del rack, que es con el que se diseñó la bodega.
+ */
+const pasantes = (proyectar: (c: Celda) => [number, number], largo: number) =>
+  bandasLibres(proyectar, largo)
+    .filter(([a, b]) => b - a >= RACK.pasillo)
+    .map(([a, b]) => (a + b) / 2)
+
+/**
+ * Los pasillos que cruzan la nave de pared a pared. Se **miden** contra los mismos cuadros que
+ * pinta el mapa; escritos a mano, la lista llevaba también los dos márgenes contra las paredes
+ * y la ruta los ofrecía como si fueran pasillos. Medidos: el de la izquierda tiene 0.56 m en la
+ * franja de los racks y el de la derecha 0.73 m, contra los 3.2 m de un pasillo de verdad. Por
+ * ahí no pasa un montacargas ni un burro, y la ruta no puede mandar a nadie por ahí.
+ */
+const PASANTES_V = pasantes((c) => [huella(c).x1, huella(c).x2], NAVE.ancho)
+const PASANTES_H = pasantes((c) => [huella(c).y1, huella(c).y2], NAVE.alto)
 
 const masCercano = (opciones: number[], valor: number) =>
   opciones.reduce((mejor, o) => (Math.abs(o - valor) < Math.abs(mejor - valor) ? o : mejor))
 
+/** Por dónde se cruza de un pasillo horizontal a otro: el pasante que menos desvía. */
+function pasanteEntre(a: number, b: number): number | null {
+  if (PASANTES_V.length === 0) return null
+  const coste = (v: number) => Math.abs(a - v) + Math.abs(v - b)
+  return PASANTES_V.reduce((mejor, v) => (coste(v) < coste(mejor) ? v : mejor))
+}
+
 /**
- * Ruta ortogonal del andén al destino. Solo circula por pasillos reales: baja por
- * el vertical más cercano, cruza por el horizontal que toca al destino y entra al
- * bloque. No es la ruta más corta todavía, pero no atraviesa racks.
+ * Ruta ortogonal de un sitio a otro, por donde de verdad cabe la máquina.
+ *
+ * Son tres cosas: salir al pasillo horizontal que toca, cruzar la nave por el pasante si hay
+ * que cambiar de pasillo, y entrar. A un carril de rack se entra por su pasillo, el de su
+ * cara, porque un rack no se atraviesa; a una posición de piso se entra de frente, que en el
+ * piso se circula por el propio suelo. No es la ruta más corta todavía.
  */
-export function ruta(desde: Punto, hasta: Punto): Punto[] {
-  const vertical = masCercano(CORREDORES_V, hasta.x)
-  const horizontal = masCercano(CORREDORES_H, hasta.y)
+export function ruta(origen: string, destino: string): Punto[] {
+  const desde = ubicar(origen)
+  const hasta = ubicar(destino)
+  if (!desde || !hasta) return []
+
+  const hSalida = masCercano(PASANTES_H, desde.y)
+  const hLlegada = masCercano(PASANTES_H, hasta.y)
+  const bocaSalida = pasilloDeEntrada(origen)
+  const bocaLlegada = pasilloDeEntrada(destino)
+  const salida = bocaSalida ?? desde.x
+  const llegada = bocaLlegada ?? hasta.x
+  const cruce = hSalida === hLlegada ? null : pasanteEntre(salida, llegada)
+
   const puntos: Punto[] = [
     desde,
-    { x: vertical, y: desde.y },
-    { x: vertical, y: horizontal },
-    { x: hasta.x, y: horizontal },
+    ...(bocaSalida === undefined ? [] : [{ x: bocaSalida, y: desde.y }]),
+    { x: salida, y: hSalida },
+    ...(cruce === null ? [] : [{ x: cruce, y: hSalida }, { x: cruce, y: hLlegada }]),
+    { x: llegada, y: hLlegada },
+    ...(bocaLlegada === undefined ? [] : [{ x: bocaLlegada, y: hasta.y }]),
     hasta,
   ]
-  // Quita los puntos que no doblan, para que el trazo no tenga vértices de más.
-  return puntos.filter((p, i) => i === 0 || Math.hypot(p.x - puntos[i - 1]!.x, p.y - puntos[i - 1]!.y) > 0.4)
+
+  /*
+    Quita los vértices que no doblan: los repetidos y los que caen en línea con sus vecinos.
+    Antes se quitaba por cercanía —menos de 40 cm del anterior— y eso se tragaba esquinas: el
+    camino al F7-023-08 doblaba 18 cm antes de bajar, se perdía la esquina y el tramo salía en
+    diagonal, cruzando el bloque. Un vértice sobra si no cambia el camino, no si es corto.
+  */
+  const limpios: Punto[] = []
+  for (const p of puntos) {
+    const ultimo = limpios[limpios.length - 1]
+    if (ultimo && Math.hypot(p.x - ultimo.x, p.y - ultimo.y) < 1e-6) continue
+    const antes = limpios[limpios.length - 2]
+    if (
+      antes &&
+      ultimo &&
+      ((antes.x === ultimo.x && ultimo.x === p.x) || (antes.y === ultimo.y && ultimo.y === p.y))
+    ) {
+      limpios.pop()
+    }
+    limpios.push(p)
+  }
+  return limpios
 }
