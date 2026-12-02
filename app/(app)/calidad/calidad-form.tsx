@@ -6,6 +6,7 @@ import { Aviso, Logro } from '@/components/ui/feedback'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { plural } from '@/lib/plural'
 import { desguazar, retener, soltar, verLugar, type Cosa, type Hecho } from './actions'
+import { fecha } from '@/lib/fechas'
 
 export type Motivo = { code: string; name: string; description: string | null }
 
@@ -147,7 +148,7 @@ export function CalidadForm({ motivos }: { motivos: Motivo[] }) {
             <p className="text-sm text-azul/60">
               {elegida.lote ? `Lote ${elegida.lote}` : ''}
               {elegida.lote && elegida.vence ? ' · ' : ''}
-              {elegida.vence ? `Vence ${elegida.vence}` : ''}
+              {elegida.vence ? `Vence ${fecha(elegida.vence)}` : ''}
             </p>
           ) : null}
           {elegida.apartada > 0 ? (

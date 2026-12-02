@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Icon } from './ui/icon'
+import { fecha } from '@/lib/fechas'
 
 export type Celda = {
   code: string
@@ -141,7 +142,7 @@ export function RackFace({ cara, destino }: { cara: Cara; destino?: string }) {
                 <p className="text-sm text-azul/60">
                   {elegida.sku}
                   {elegida.lot ? ` · lote ${elegida.lot}` : ''}
-                  {elegida.expiry ? ` · vence ${elegida.expiry}` : ''}
+                  {elegida.expiry ? ` · vence ${fecha(elegida.expiry)}` : ''}
                 </p>
                 {elegida.lpn ? (
                   <p className="font-mono text-xs text-azul/60">{elegida.lpn}</p>
