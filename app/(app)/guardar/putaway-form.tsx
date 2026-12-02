@@ -6,6 +6,7 @@ import { WarehouseCanvas } from '@/components/warehouse-canvas'
 import { RackFace } from '@/components/rack-face'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { SinTarea } from '@/components/ui/sin-tarea'
+import { NoPuedo } from '@/components/ui/no-puedo'
 import { BOTON_SUAVE } from '@/components/ui/campos'
 import { Icon } from '@/components/ui/icon'
 import {
@@ -13,6 +14,7 @@ import {
   cerrarGuardado,
   claimPutaway,
   completePutaway,
+  devolverGuardado,
   startPutaway,
   type Job,
 } from './actions'
@@ -115,6 +117,17 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
     })
   }
 
+  const devolver = (razon: string) => {
+    if (!job) return
+    setError(null)
+    startTransition(async () => {
+      const res = await devolverGuardado({ taskId: job.taskId, razon })
+      if (!res.ok) return setError(res.error)
+      setGuardadoEn(null)
+      tomar('La tarea volvió a la cola. Aquí tienes la siguiente.')
+    })
+  }
+
   const recibo = guardadoEn ? <Logro>Guardado en {guardadoEn}.</Logro> : null
 
   if (paso === 'buscando') {
@@ -156,6 +169,15 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
             <p className="text-2xl tabular-nums">{job?.lpnCode}</p>
           </div>
           <ScanInput label="Escanea la matrícula del pallet" disabled={pending} onScan={escanear} />
+          {/*
+            Aquí es donde más falta hacía: en este paso el pallet puede no estar en el andén, y
+            la pantalla sólo ofrecía escanear una matrícula que el operario no tiene delante.
+          */}
+          <NoPuedo
+            pending={pending}
+            devolver={devolver}
+            ejemplo="El pallet no está en el andén, llegó roto…"
+          />
         </>
       ) : (
         <>
@@ -230,6 +252,12 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
             label="Escanea la posición donde lo dejaste"
             disabled={pending}
             onScan={escanear}
+          />
+
+          <NoPuedo
+            pending={pending}
+            devolver={devolver}
+            ejemplo="No cabe, el hueco está ocupado…"
           />
 
           {/*
