@@ -289,6 +289,57 @@ check(
   'y lo que no bajo queda marcado pallet por pallet, no en un numero suelto',
 )
 
+// El acta del camion (0144). Cerrar no decia nada: la pantalla volvia al principio y el que
+// cerro un camion corto no sabia si se habia cerrado ni que entro.
+
+const actaCorta = await one(`select * from acta_de_ingreso($1)`, [conDocumento])
+check(
+  actaCorta.cerrado === true && actaCorta.nota === 'No venian en el camion',
+  'el acta dice que el camion esta cerrado y por que',
+)
+check(
+  actaCorta.recibidos === 0 &&
+    actaCorta.no_llegaron === noLlegaron.rows[0].n &&
+    actaCorta.pallets === actaCorta.recibidos + actaCorta.no_llegaron,
+  'y cuantos pallets bajaron y cuantos no llegaron, sobre la lista entera',
+)
+
+// El de a ciegas no tiene lista contra la que comparar: lo unico cierto es lo que entro.
+const actaCiega = await one(`select * from acta_de_ingreso($1)`, [doc.pedido])
+check(
+  actaCiega.sin_aviso === true && actaCiega.recibidos > 0,
+  'y el acta del camion a ciegas cuenta lo que entro, que es lo unico que se sabe de el',
+)
+
+// Y la diferencia entre lo que decia la hoja y lo que se conto, que es lo que se reclama.
+const unPallet = await one(
+  `select pallet_code, qty_cases from inbound_pallet
+   where doc_id = ingreso_por_codigo($1) and received_at is not null limit 1`,
+  [doc.pedido],
+)
+await db.query(
+  `update inbound_pallet set received_cases = qty_cases - 3
+   where doc_id = ingreso_por_codigo($1) and pallet_code = $2`,
+  [doc.pedido, unPallet.pallet_code],
+)
+const descuadrada = await one(`select * from acta_de_ingreso($1)`, [doc.pedido])
+check(
+  Number(descuadrada.cajas_hoja) - Number(descuadrada.cajas_contadas) === 3,
+  'lo contado se separa de lo que decia la hoja: tres cajas menos son tres cajas menos',
+)
+
+// La lista del chequeador tambien lo dice, pallet por pallet: antes enseñaba las de la hoja
+// aunque el las hubiera corregido en el anden.
+const enLaLista = await one(
+  `select qty_cases, received_cases from inbound_detail
+   where doc_id = ingreso_por_codigo($1) and pallet_code = $2`,
+  [doc.pedido, unPallet.pallet_code],
+)
+check(
+  Number(enLaLista.received_cases) === Number(enLaLista.qty_cases) - 3,
+  'y la lista de pallets lleva las cajas contadas, no solo las de la hoja',
+)
+
 const cerrado = await one(`select * from cerrar_ingreso($1)`, [doc.pedido])
 check(cerrado.status === 'CLOSED', 'el chequeador cierra el acta del camion a ciegas, sin razon')
 

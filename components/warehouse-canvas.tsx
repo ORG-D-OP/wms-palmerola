@@ -250,9 +250,11 @@ function guiado(
 
   if (ini) {
     const puntos = ruta(ini, fin).map(aPantalla)
+    const arranque = puntos[0]
     const trazo = () => {
+      if (!arranque) return
       ctx.beginPath()
-      ctx.moveTo(puntos[0]!.x, puntos[0]!.y)
+      ctx.moveTo(arranque.x, arranque.y)
       for (const p of puntos.slice(1)) ctx.lineTo(p.x, p.y)
       ctx.stroke()
     }
@@ -269,9 +271,9 @@ function guiado(
     trazo()
     ctx.setLineDash([])
 
-    const ultimo = puntos[puntos.length - 1]!
-    const penultimo = puntos[puntos.length - 2] ?? puntos[0]!
-    puntaDeFlecha(ctx, penultimo, ultimo)
+    const ultimo = puntos[puntos.length - 1]
+    const penultimo = puntos[puntos.length - 2] ?? arranque
+    if (ultimo && penultimo) puntaDeFlecha(ctx, penultimo, ultimo)
 
     const a = aPantalla(ini)
     ctx.fillStyle = COLOR.azul
@@ -578,7 +580,9 @@ export function WarehouseCanvas({
             if (ahora && antes) {
               const r = e.currentTarget.getBoundingClientRect()
               const [a, b] = [...previos.values()]
-              zoom(ahora / antes, (a!.x + b!.x) / 2 - r.left, (a!.y + b!.y) / 2 - r.top)
+              if (a && b) {
+                zoom(ahora / antes, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top)
+              }
             }
             pinchRef.current = ahora
             return
