@@ -3917,6 +3917,7 @@ export type Database = {
           product_id: string | null
           qty_cases: number | null
           received_at: string | null
+          received_cases: number | null
           received_lpn_id: string | null
           sku: string | null
           tipo_caja: string | null
@@ -4964,6 +4965,20 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      acta_de_ingreso: {
+        Args: { p_pedido: string }
+        Returns: {
+          cajas_contadas: number | null
+          cajas_hoja: number | null
+          cerrado: boolean | null
+          no_llegaron: number | null
+          nota: string | null
+          pallets: number | null
+          pedido: string | null
+          recibidos: number | null
+          sin_aviso: boolean | null
+        }[]
       }
       ajustar_aviso_reabastecimiento: {
         Args: { p_area_code: string; p_pct: number }

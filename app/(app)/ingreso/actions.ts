@@ -11,6 +11,8 @@ export type Linea = {
   sku: string
   name: string
   cases: number
+  /** Las cajas que se contaron en el andén. Nula mientras el pallet no se haya bajado. */
+  contadas: number | null
   lot: string | null
   expiry: string | null
   tipoCaja: string | null
@@ -129,6 +131,21 @@ export async function buscarIngreso(
         .eq('doc_id', doc.id)
         .order('line_no')
 
+  // Las cajas contadas van en su propia consulta a propósito. La columna es nueva (0144) y el
+  // despliegue no espera a la migración: si todavía no está, esto falla solo y la lista sigue
+  // enseñando lo que dice la hoja, que es lo que enseñaba antes.
+  const { data: contadas } = await supabase
+    .from('inbound_detail')
+    .select('pallet_code, received_cases')
+    .eq('doc_id', doc.id)
+  const porPallet = new Map(
+    (contadas ?? []).flatMap((c) =>
+      c.pallet_code && c.received_cases !== null
+        ? [[c.pallet_code, Number(c.received_cases)] as const]
+        : [],
+    ),
+  )
+
   // Un producto sin clase se guarda como alimento por omisión. El que recibe es el único que
   // lo tiene delante, así que es el que lo dice.
   const { data: sinClase } = await supabase.rpc('productos_sin_clase', { p_doc_id: doc.id })
@@ -163,6 +180,7 @@ export async function buscarIngreso(
         sku: l.sku ?? '',
         name: l.name ?? '',
         cases: Number(l.qty_cases),
+        contadas: porPallet.get(l.pallet_code ?? '') ?? null,
         lot: l.lot,
         expiry: l.expiry_date,
         tipoCaja: l.tipo_caja,
@@ -484,7 +502,21 @@ export async function recibirSinAviso(
  * corto con papeles no lo podía cerrar nadie, ni el administrador, y se quedaba en RECEIVING
  * ocupando su andén para siempre.
  */
-export async function cerrarIngreso(pedido: string, nota?: string): Promise<{ ok: true } | Fail> {
+export type Acta = {
+  pedido: string
+  sinAviso: boolean
+  nota: string | null
+  pallets: number
+  recibidos: number
+  noLlegaron: number
+  cajasHoja: number
+  cajasContadas: number
+}
+
+export async function cerrarIngreso(
+  pedido: string,
+  nota?: string,
+): Promise<{ ok: true; acta: Acta | null } | Fail> {
   await requirePermission('ingresos:administrar')
 
   const parsed = Pedido.safeParse(pedido)
@@ -504,7 +536,27 @@ export async function cerrarIngreso(pedido: string, nota?: string): Promise<{ ok
   // La lista de camiones a medio descargar la pinta el servidor. Sin esto el que acaba de
   // cerrar seguía en la lista, y abrirlo otra vez contestaba «ya está cerrado».
   revalidatePath('/ingreso')
-  return { ok: true }
+
+  // El acta es lo que se enseña después, y es lo único que queda del camión en la pantalla.
+  // Si no se puede leer el cierre ya está hecho: se dice que se cerró y nada más.
+  const { data: acta } = await supabase.rpc('acta_de_ingreso', { p_pedido: parsed.data })
+  const fila = acta?.[0]
+
+  return {
+    ok: true,
+    acta: fila
+      ? {
+          pedido: fila.pedido ?? parsed.data,
+          sinAviso: fila.sin_aviso ?? false,
+          nota: fila.nota,
+          pallets: fila.pallets ?? 0,
+          recibidos: fila.recibidos ?? 0,
+          noLlegaron: fila.no_llegaron ?? 0,
+          cajasHoja: Number(fila.cajas_hoja ?? 0),
+          cajasContadas: Number(fila.cajas_contadas ?? 0),
+        }
+      : null,
+  }
 }
 
 /**

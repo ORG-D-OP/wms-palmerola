@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { ScanInput } from '@/components/ui/scan-input'
-import { Aviso } from '@/components/ui/feedback'
+import { Aviso, Logro } from '@/components/ui/feedback'
 import { Icon } from '@/components/ui/icon'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { SinAviso } from './sin-aviso'
@@ -15,6 +15,7 @@ import {
   corregirRecibo,
   recibirPallet,
   type Abierto,
+  type Acta,
   type Documento,
   type Recibido,
 } from './actions'
@@ -28,6 +29,30 @@ type Dock = { id: string; code: string }
 /** Lo mismo antes de abrir el camión y con el camión abierto, porque es la misma falta. */
 const SIN_ANDEN =
   'Escoge primero el andén donde estás parado: es donde va a quedar el producto que baje.'
+
+/**
+ * El acta en una línea: lo que bajó, lo que no, y lo que no cuadró.
+ *
+ * Es texto y no JSX porque se lee de corrido, como lo diría alguien: «Bajaron 2 de 28 pallets,
+ * y 26 quedaron marcados como no llegados. Se contaron 28 cajas y la hoja decía 448.»
+ */
+function resumen(acta: Acta): string {
+  const faltaron =
+    acta.noLlegaron > 0
+      ? `, y ${acta.noLlegaron === 1 ? 'uno quedó marcado como no llegado' : `${acta.noLlegaron} quedaron marcados como no llegados`}`
+      : ''
+
+  const bajaron = acta.sinAviso
+    ? `Entraron ${plural(acta.recibidos, 'pallet', 'pallets')}.`
+    : `Bajaron ${acta.recibidos} de ${plural(acta.pallets, 'pallet', 'pallets')}${faltaron}.`
+
+  const cajas =
+    acta.cajasContadas === acta.cajasHoja
+      ? ` ${plural(acta.cajasContadas, 'caja', 'cajas')}.`
+      : ` Se contaron ${acta.cajasContadas.toLocaleString('es-HN')} cajas y la hoja decía ${acta.cajasHoja.toLocaleString('es-HN')}.`
+
+  return `${bajaron}${cajas}${acta.nota ? ` Razón: «${acta.nota}».` : ''}`
+}
 
 /**
  * El desplegable del andén de descarga.
@@ -137,6 +162,8 @@ export function IngresoForm({
   // La transición es una sola para la pantalla entera: sin esto el botón de cerrar pone
   // «Cerrando...» mientras lo que se está escaneando es un pallet.
   const [cerrando, setCerrando] = useState(false)
+  const [cerrado, setCerrado] = useState<string | null>(null)
+  const [acta, setActa] = useState<Acta | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -225,6 +252,8 @@ export function IngresoForm({
       setCerrando(false)
       if (!res.ok) return setError(res.error)
       setCerrandoCorto(false)
+      setCerrado(doc.pedido)
+      setActa(res.acta)
       soltarDocumento()
     })
   }
@@ -250,6 +279,12 @@ export function IngresoForm({
       // Sin recargar el documento: `cargar` borra la tarjeta, y es justo lo que el que recibe
       // acaba de corregir y quiere ver. Los pallets recibidos no cambian al corregir cajas.
       setUltimo({ ...ultimo, cases: res.cajas })
+      setDoc({
+        ...doc,
+        lineas: doc.lineas.map((l) =>
+          l.palletCode === ultimo.palletCode ? { ...l, contadas: res.cajas } : l,
+        ),
+      })
       setCorrigiendo(false)
     })
   }
@@ -271,7 +306,12 @@ export function IngresoForm({
         recibidos: res.recibido.recibidos,
         lineas: doc.lineas.map((l) =>
           l.palletCode.toUpperCase() === code.trim().toUpperCase()
-            ? { ...l, recibido: true, destino: res.recibido.locationCode }
+            ? {
+                ...l,
+                recibido: true,
+                contadas: res.recibido.cases,
+                destino: res.recibido.locationCode,
+              }
             : l,
         ),
       })
@@ -281,6 +321,16 @@ export function IngresoForm({
   if (!doc) {
     return (
       <div className="flex flex-col gap-5">
+        {/*
+          El acta del camión que se acaba de cerrar. Antes la pantalla volvía al principio sin
+          una palabra: el que cerró un camión corto no sabía si se había cerrado ni qué entró.
+        */}
+        {cerrado ? (
+          <Logro>
+            Cerrado el pedido {cerrado}.{acta ? ` ${resumen(acta)}` : ''}
+          </Logro>
+        ) : null}
+
         <Andenes docks={docks} value={dockId} onEscoger={escogerAnden} />
 
         {/*
@@ -737,7 +787,10 @@ export function IngresoForm({
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{l.name}</span>
                     <span className="block text-xs text-azul/60">
-                      {l.sku} · {plural(l.cases, 'caja', 'cajas')}
+                      {l.sku} · {plural(l.contadas ?? l.cases, 'caja', 'cajas')}
+                      {l.contadas !== null && l.contadas !== l.cases
+                        ? ` · la hoja decía ${l.cases.toLocaleString('es-HN')}`
+                        : ''}
                       {l.lot ? ` · lote ${l.lot}` : ''}
                       {l.expiry ? ` · vence ${fecha(l.expiry)}` : ''}
                     </span>
