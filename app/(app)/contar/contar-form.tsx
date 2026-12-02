@@ -13,6 +13,7 @@ import {
   type Resultado,
 } from './actions'
 import { palabra, plural } from '@/lib/plural'
+import { fecha } from '@/lib/fechas'
 
 export type Pendiente = {
   tarea: string
@@ -273,7 +274,7 @@ function Cuenta({
           <p className="text-sm text-azul/60">
             {linea.lote ? `Lote ${linea.lote}` : ''}
             {linea.lote && linea.vence ? ' · ' : ''}
-            {linea.vence ? `Vence ${linea.vence}` : ''}
+            {linea.vence ? `Vence ${fecha(linea.vence)}` : ''}
           </p>
         ) : null}
       </div>

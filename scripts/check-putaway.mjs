@@ -445,6 +445,28 @@ check(varado.donde === andenCode, 'el pallet que se quedo en el anden sale en la
 check(varado.razon === 'no hay hueco de su grupo', 'con el motivo que escribio el jefe')
 check(varado.con_fecha === true, 'y desde cuando esta ahi')
 
+// Y esa fecha es el dia de la bodega, no el de Greenwich (0143). La pantalla la pinta tal
+// cual, y de las seis de la tarde en adelante Honduras va un dia por detras de UTC: un pallet
+// cerrado a las 21:30 del 1 de diciembre salia «desde 02/12/2026». Se escoge un instante de
+// madrugada UTC y se comprueba que la vista no da esa fecha, sino la de la bodega.
+const madrugada = '2026-12-02 03:30:00+00'
+await db.query(`update task set completed_at = $1 where id = $2`, [madrugada, sinHueco.task_id])
+const cuando = await one(
+  `select
+     (select desde from guardado_sin_hacer where task_id = $1) as desde,
+     ($2::timestamptz)::date as dia_utc,
+     ($2::timestamptz at time zone reloj_de_bodega())::date as dia_bodega`,
+  [sinHueco.task_id, madrugada],
+)
+check(
+  String(cuando.dia_utc) !== String(cuando.dia_bodega),
+  'y el instante escogido cae en dos dias distintos segun el reloj',
+)
+check(
+  String(cuando.desde) === String(cuando.dia_bodega),
+  'y la fecha que se ensena es la del dia de la bodega, no la de Greenwich',
+)
+
 // Una fila por tarea, no una suma: `un_lugar_por_pallet` (0022) no deja que un pallet con
 // saldo este en dos sitios, asi que no hay nada que agrupar.
 const saldo = await one(
