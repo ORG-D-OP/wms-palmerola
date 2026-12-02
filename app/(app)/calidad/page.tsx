@@ -28,7 +28,7 @@ export default async function CalidadPage() {
     supabase.from('motivo_de_desguace').select('code, name, description'),
     supabase
       .from('en_calidad')
-      .select('posicion, matricula, sku, producto, lot, expiry_date, nota, desde, quien')
+      .select('posicion, matricula, sku, producto, qty_base, lot, expiry_date, nota, desde, quien')
       .order('desde'),
   ])
 
@@ -98,6 +98,7 @@ export default async function CalidadPage() {
                 </span>
                 <span className="text-azul/60">
                   {f.matricula ?? 'Cajas sueltas'}
+                  {` · ${plural(Number(f.qty_base ?? 0), 'unidad', 'unidades')}`}
                   {f.lot ? ` · Lote ${f.lot}` : ''}
                   {f.expiry_date ? ` · Vence ${f.expiry_date}` : ''}
                 </span>
