@@ -5449,6 +5449,10 @@ export type Database = {
         Args: { p_cajas: number; p_order_line_id: string }
         Returns: number
       }
+      corregir_chequeo_en_unidades: {
+        Args: { p_order_line_id: string; p_unidades: number }
+        Returns: number
+      }
       corregir_recibo: {
         Args: { p_cajas: number; p_pallet_code: string; p_pedido: string }
         Returns: number

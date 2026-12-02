@@ -767,6 +767,41 @@ const corregidoCantidad = await one(
 )
 check(Number(corregidoCantidad.base) === 192, 'ocho cajas son 192 unidades, no ocho')
 
+// Y en sueltas (0145). La pantalla preguntaba solo cajas, y una linea que bajo en sueltas no
+// tenia respuesta posible: con 20 sueltas de una caja de 24, 1 decia 24 y 0 decia nada.
+const enSueltas = await one(
+  `select corregir_chequeo_en_unidades((select id from order_line where order_id = $1), 175)
+     as base`,
+  [camionPorCantidad],
+)
+check(Number(enSueltas.base) === 175, 'y se puede corregir en unidades: 175 no es ni 7 cajas ni 8')
+
+const media = await falla(
+  `select corregir_chequeo_en_unidades((select id from order_line where order_id = $1), 7.5)`,
+  [camionPorCantidad],
+)
+check(media?.includes('enteras'), 'media unidad no se acepta: media bolsa no existe')
+
+const demasiadas = await falla(
+  `select corregir_chequeo_en_unidades((select id from order_line where order_id = $1), 9999)`,
+  [camionPorCantidad],
+)
+check(
+  demasiadas?.includes('no se puede cargar mas de lo que hay') ||
+    demasiadas?.includes('no se puede cargar más de lo que hay'),
+  'y en unidades tampoco se carga mas de lo que bajo',
+)
+
+// La de cajas sigue valiendo y da lo mismo: es la misma cuenta pasada por la nueva.
+const porCajasOtraVez = await one(
+  `select corregir_chequeo((select id from order_line where order_id = $1), 8::numeric) as base`,
+  [camionPorCantidad],
+)
+check(
+  Number(porCajasOtraVez.base) === 192,
+  'y la correccion en cajas sigue dando lo mismo, ahora pasando por la de unidades',
+)
+
 const yaSalido = await one(
   `select coalesce(sum(qty_base), 0) as q from stock_movement
    where type = 'SHIP' and product_id = $1`,

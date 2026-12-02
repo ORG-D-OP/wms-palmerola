@@ -530,7 +530,7 @@ function Renglon({
   const arriba = linea.arriba ?? linea.surtido
   const falta = linea.pedido - (linea.chequeada ? arriba : linea.apartado)
   const corta = falta > 0
-  const { cajas: cajasArriba } = desglose(arriba, linea.porCaja)
+  const { cajas: cajasArriba, sueltas: sueltasArriba } = desglose(arriba, linea.porCaja)
   const deMenos = linea.chequeada && arriba < linea.surtido
 
   return (
@@ -583,13 +583,20 @@ function Renglon({
         corrigiendo ? (
           <form
             action={(datos) => {
-              onCorregir(Number(datos.get('cajas')))
+              onCorregir(
+                Number(datos.get('cajas')) * linea.porCaja + Number(datos.get('sueltas') ?? 0),
+              )
               setCorrigiendo(false)
             }}
-            className="flex items-end gap-2"
+            className="flex flex-wrap items-end gap-2"
           >
+            {/*
+              Cajas y sueltas, como en Contar. Antes sólo preguntaba cajas, y una línea que
+              bajó en sueltas no tenía respuesta posible: visto a clic con 20 sueltas de una
+              caja de 24, donde 1 decía que subieron 24 y 0 que no subió nada.
+            */}
             <label className="flex flex-1 flex-col gap-1.5">
-              <span className={ETIQUETA}>¿Cuántas cajas subieron?</span>
+              <span className={ETIQUETA}>Cajas que subieron</span>
               <input
                 name="cajas"
                 type="number"
@@ -598,6 +605,20 @@ function Renglon({
                 inputMode="numeric"
                 defaultValue={cajasArriba}
                 autoFocus
+                required
+                className={CAMPO}
+              />
+            </label>
+            <label className="flex flex-1 flex-col gap-1.5">
+              <span className={ETIQUETA}>Sueltas</span>
+              <input
+                name="sueltas"
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                defaultValue={sueltasArriba}
+                disabled={linea.porCaja <= 1}
                 required
                 className={CAMPO}
               />
@@ -613,8 +634,8 @@ function Renglon({
           <div className="flex items-center gap-3 pl-9">
             {deMenos ? (
               <span className="text-sm text-rojo">
-                Subieron {textoCajas(linea.surtido - arriba, linea.porCaja)} menos de las que
-                bajaron
+                Subieron {textoCajas(linea.surtido - arriba, linea.porCaja)} menos de lo que
+                bajó
               </span>
             ) : null}
             <button
