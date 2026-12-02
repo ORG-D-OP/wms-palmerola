@@ -146,6 +146,41 @@ const Confirm = Scan.extend({
   sueltas: z.coerce.number().min(0).max(100000),
 })
 
+const Devolucion = z.object({
+  taskId: z.uuid('Se perdió la tarea de la pantalla: vuelve a entrar y tómala otra vez.'),
+  razon: z
+    .string()
+    .trim()
+    .min(4, 'Escribe por qué no se puede, aunque sean dos palabras.')
+    .max(200, 'Dilo más corto: no caben más de 200 letras.'),
+})
+
+/**
+ * La salida del que está parado delante de la cara: el surtido vuelve a la cola con su razón.
+ *
+ * Hacía falta porque sin esto no había ninguna: mientras tenga una tarea en mano no le cae
+ * otra, así que el que llegaba y no encontraba el producto —o encontraba menos del que pide la
+ * hoja— tenía que cerrar el turno o buscar al jefe. La razón es lo que el jefe lee para saber
+ * si hay que reabastecer esa cara o si hay un descuadre que contar.
+ *
+ * `devolver_tarea` no se la vuelve a dar a quien la devolvió (migración 0126).
+ */
+export async function devolverSurtido(datos: z.input<typeof Devolucion>) {
+  await requirePermission('surtido:ejecutar')
+
+  const parsed = Devolucion.safeParse(datos)
+  if (!parsed.success) {
+    return { ok: false as const, error: parsed.error.issues[0]?.message ?? 'Revisa los datos.' }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc('devolver_tarea', {
+    p_task_id: parsed.data.taskId,
+    p_razon: parsed.data.razon,
+  })
+  return error ? fallo(error) : { ok: true as const }
+}
+
 export async function completePick(taskId: string, code: string, cajas: number, sueltas: number) {
   await requirePermission('surtido:ejecutar')
   const parsed = Confirm.safeParse({ taskId, code, cajas, sueltas })

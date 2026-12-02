@@ -6,10 +6,18 @@ import { RackFace } from '@/components/rack-face'
 import { WarehouseCanvas } from '@/components/warehouse-canvas'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { SinTarea } from '@/components/ui/sin-tarea'
+import { NoPuedo } from '@/components/ui/no-puedo'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { desglose, textoCajas } from '@/lib/cajas'
 import { Icon } from '@/components/ui/icon'
-import { claimPick, completePick, comprobarCodigo, startPick, type Pick } from './actions'
+import {
+  claimPick,
+  completePick,
+  comprobarCodigo,
+  devolverSurtido,
+  startPick,
+  type Pick,
+} from './actions'
 import { fecha } from '@/lib/fechas'
 import { nombrePosicion } from '@/lib/posiciones'
 
@@ -96,6 +104,16 @@ export function PickForm() {
   useEffect(() => {
     tomar()
   }, [tomar])
+
+  const devolver = (razon: string) => {
+    if (!pick) return
+    setError(null)
+    startTransition(async () => {
+      const res = await devolverSurtido({ taskId: pick.taskId, razon })
+      if (!res.ok) return setError(res.error)
+      tomar()
+    })
+  }
 
   const escanearPosicion = (code: string) => {
     if (!pick || !code.trim()) return
@@ -207,6 +225,12 @@ export function PickForm() {
           ) : null}
 
           <ScanInput label="Escanea la posición" disabled={pending} onScan={escanearPosicion} />
+          <NoPuedo
+            pending={pending}
+            devolver={devolver}
+            que="orden"
+            ejemplo="La cara está vacía, no es ese producto…"
+          />
         </>
       ) : (
         <>
@@ -226,6 +250,12 @@ export function PickForm() {
                 }
                 disabled={pending}
                 onScan={escanearCodigo}
+              />
+              <NoPuedo
+                pending={pending}
+                devolver={devolver}
+                que="orden"
+                ejemplo="No hay tanto, no es ese producto…"
               />
             </>
           ) : (

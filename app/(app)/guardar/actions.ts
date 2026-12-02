@@ -172,6 +172,42 @@ export async function cerrarGuardado(datos: z.input<typeof Cierre>) {
   return error ? fallo(error) : { ok: true as const }
 }
 
+const Devolucion = z.object({
+  taskId: z.uuid('Se perdió la tarea de la pantalla: vuelve a entrar y tómala otra vez.'),
+  razon: z
+    .string()
+    .trim()
+    .min(4, 'Escribe por qué no se puede, aunque sean dos palabras.')
+    .max(200, 'Dilo más corto: no caben más de 200 letras.'),
+})
+
+/**
+ * La salida del que está parado en el andén: la tarea vuelve a la cola con su razón.
+ *
+ * No es lo mismo que `cerrarGuardado`, que es del jefe y rinde el pallet: aquí el pallet sigue
+ * habiendo que guardarlo, lo que pasa es que **éste** no puede —no está en el andén, está
+ * roto, no es el que dice—. Y hacía falta porque sin esto el que no podía con una tarea no
+ * tenía salida ninguna: mientras la tenga en mano no le cae otra, así que o cerraba el turno o
+ * buscaba al jefe para que se la quitara desde Disponibilidad.
+ *
+ * `devolver_tarea` no se la vuelve a dar a quien la devolvió (migración 0126).
+ */
+export async function devolverGuardado(datos: z.input<typeof Devolucion>) {
+  await requirePermission('inventario:mover')
+
+  const parsed = Devolucion.safeParse(datos)
+  if (!parsed.success) {
+    return { ok: false as const, error: parsed.error.issues[0]?.message ?? 'Revisa los datos.' }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc('devolver_tarea', {
+    p_task_id: parsed.data.taskId,
+    p_razon: parsed.data.razon,
+  })
+  return error ? fallo(error) : { ok: true as const }
+}
+
 export async function completePutaway(taskId: string, code: string) {
   await requirePermission('inventario:mover')
   const parsed = Scan.safeParse({ taskId, code })
