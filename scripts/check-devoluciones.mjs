@@ -231,6 +231,34 @@ const aCalidad = await one(`select * from resolver_devolucion($1, null, null, 'C
 check(aCalidad.destino === 'CALIDAD', 'con la nota se va a calidad')
 check(aCalidad.a === hueco.code, 'y a un espacio de calidad de verdad, no a una lista')
 
+// Y la que llega a calidad con el destino cambiado a mano tiene que llegar igual de contada.
+// El movimiento se apunta con la razón del **destino** y no con la del **motivo**: una de
+// «cliente cerrado» mandada a calidad quedaba como traslado, y `en_calidad` —que busca el
+// bloqueo de calidad— enseñaba el pallet retenido sin nota, sin fecha y sin firma. Justo la
+// nota que la pantalla pide diciendo «eso es lo que va a leer calidad».
+const otroHueco = await one(`${bocaVacia([caraDePicking.carril, hueco.carril])} limit 1`)
+await one(`select reasignar_area(array[$1::uuid], 'CALIDAD')`, [otroHueco.id])
+
+await como(chequeador)
+const cerrada = await one(`select * from registrar_devolucion('DEV-1', 1, 'CLIENTE_CERRADO')`)
+await como(jefe)
+const aManoACalidad = await one(
+  `select * from resolver_devolucion($1, null, 'CALIDAD', 'Vino mojada del camión')`,
+  [cerrada.devolucion_id],
+)
+check(
+  aManoACalidad.a === otroHueco.code,
+  'la que se manda a calidad a mano también entra en un espacio de calidad',
+)
+const leeCalidad = await one(`select nota, quien from en_calidad where posicion = $1`, [
+  otroHueco.code,
+])
+check(
+  leeCalidad?.nota === 'Vino mojada del camión',
+  'y calidad lee la nota, aunque el motivo dijera otra cosa',
+)
+check(leeCalidad?.quien !== null, 'y sabe quién la retuvo')
+
 await como(chequeador)
 const vencida = await one(`select * from registrar_devolucion('DEV-1', 1, 'VENCIDO_RUTA')`)
 await como(jefe)

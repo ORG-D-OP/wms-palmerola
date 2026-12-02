@@ -1,4 +1,4 @@
--- Dos cosas que se vieron probando la evaluación a clic.
+-- Tres cosas que se vieron probando la evaluación a clic.
 --
 -- 1. **Los días se contaban en UTC.** `en_la_jaula` restaba fechas de `now()` y de
 --    `registrada_at` tal cual, y en Honduras eso adelanta la fecha a partir de las seis de la
@@ -11,7 +11,17 @@
 --    dentro de una frase —«Eso va a Almacén de pallets completos»—, así que el área guarda
 --    ahora cómo se la llama de corrido.
 --
--- La tercera era de la pantalla —«100 unidades a fuera del inventario»— y se arregla ahí.
+-- 3. **La devolución que cambia de destino llegaba a calidad sin motivo.** El movimiento se
+--    apuntaba con la razón del **motivo** y no con la del **destino**, así que al mandar a
+--    calidad una devolución de «cliente cerrado» quedaba como `TRASLADO`. `en_calidad` busca
+--    el `BLOQ_CAL` para saber la nota, desde cuándo y quién lo retuvo, no lo encontraba, y el
+--    pallet aparecía retenido sin decir por qué. Justo la nota que la pantalla pide con
+--    «eso es lo que va a leer calidad».
+--
+--    La razón de cada destino ya está en el catálogo: es la del motivo que nace con ese
+--    destino. Así que cuando el destino se cambia a mano, la razón se toma de ahí.
+--
+-- La cuarta era de la pantalla —«100 unidades a fuera del inventario»— y se arregla ahí.
 
 alter table area add column if not exists short_name text;
 
@@ -74,6 +84,7 @@ declare
   v_hay numeric;
   v_a text;
   v_area area;
+  v_razon text;
 begin
   if not has_role('supervisor', 'admin') then
     raise exception 'Evaluar la devolución es del supervisor o del jefe de bodega';
@@ -91,6 +102,22 @@ begin
   v_destino := coalesce(nullif(upper(trim(coalesce(p_cambiar_a, ''))), ''), v_motivo.destino);
   if v_destino not in ('PICKING', 'ALMACEN', 'CALIDAD', 'DESGUACE') then
     raise exception 'A dónde va sólo puede ser picking, almacén, calidad o desguace';
+  end if;
+
+  -- La razón del movimiento es la del destino, no la del motivo: si el que la mira de cerca
+  -- manda a calidad una devolución de «cliente cerrado», eso es un bloqueo de calidad y no un
+  -- traslado, y es por el `BLOQ_CAL` por donde la pantalla de calidad encuentra la nota.
+  if v_destino = v_motivo.destino then
+    v_razon := v_motivo.reason_code;
+  else
+    select m.reason_code into v_razon
+    from motivo_de_devolucion m
+    where m.destino = v_destino and m.is_active
+    order by m.sort_order
+    limit 1;
+    if v_razon is null then
+      raise exception 'No hay ningún motivo que mande a %: avisa al jefe', lower(v_destino);
+    end if;
   end if;
 
   select * into v_prod from product where id = v_dev.product_id;
@@ -113,7 +140,7 @@ begin
   if v_destino = 'DESGUACE' then
     perform post_movement(
       'ADJUST', v_dev.product_id, v_dev.qty_base, v_dev.location_id, null, null,
-      v_dev.lot, v_dev.expiry_date, v_motivo.reason_code, coalesce(v_nota, v_dev.nota),
+      v_dev.lot, v_dev.expiry_date, v_razon, coalesce(v_nota, v_dev.nota),
       v_dev.packaging_level_id
     );
     v_a := 'fuera del inventario';
@@ -133,7 +160,7 @@ begin
     end if;
     perform post_movement(
       'MOVE', v_dev.product_id, v_dev.qty_base, v_dev.location_id, v_hueco.id, null,
-      v_dev.lot, v_dev.expiry_date, v_motivo.reason_code, coalesce(v_nota, v_dev.nota),
+      v_dev.lot, v_dev.expiry_date, v_razon, coalesce(v_nota, v_dev.nota),
       v_dev.packaging_level_id
     );
     v_a := v_hueco.code;
@@ -173,7 +200,7 @@ begin
 
     perform post_movement(
       'MOVE', v_dev.product_id, v_dev.qty_base, v_dev.location_id, v_dest.id, null,
-      v_dev.lot, v_dev.expiry_date, v_motivo.reason_code, coalesce(v_nota, v_dev.nota),
+      v_dev.lot, v_dev.expiry_date, v_razon, coalesce(v_nota, v_dev.nota),
       v_dev.packaging_level_id
     );
     v_a := v_dest.code;
