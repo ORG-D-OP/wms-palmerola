@@ -1001,6 +1001,23 @@ const { id: devAsignada } = await one(
    returning id`,
   [prodDock, cajaAnden, posAnden, devDestino, aPie],
 )
+// Y el jefe tiene que verla para poder devolverla: `devolver_tarea` acepta las asignadas
+// desde la 0133, pero la vista por donde el jefe llega a ellas se quedo mirando solo las
+// empezadas, asi que la tomada y sin empezar no salia en ninguna pantalla (migracion 0140).
+const sinEmpezarEnLaMano = await one(
+  `select started_at, full_name from trabajo_empezado where task_id = $1`,
+  [devAsignada],
+)
+check(
+  sinEmpezarEnLaMano !== undefined && sinEmpezarEnLaMano.started_at === null,
+  'el jefe ve la tomada y sin empezar, y se nota que no la ha empezado',
+)
+check(
+  (await one(`select started_at from trabajo_empezado where task_id = $1`, [devTarea]))
+    ?.started_at !== null,
+  'y la empezada sigue saliendo con su hora',
+)
+
 // La asignada y sin empezar tambien se devuelve: el reabastecimiento se reparte antes de que
 // nadie lo mire, asi que la que no se puede hacer esta justo en ese estado (migracion 0133).
 await como(aPie)
@@ -1319,6 +1336,33 @@ const noSeCongela = await one(`select * from claim_next_task(array['PUTAWAY']::t
 check(
   noSeCongela.id === vueltaTarea,
   'pero si los dos que quedan la devolvieron, no queda nadie y la tarea no se congela',
+)
+
+// Pero que le vuelva no quiere decir que le vuelva **la primera**. Con otra cosa que hacer en
+// el mismo anden, la que acaba de soltar va de ultima: si no, el que esta solo en el turno la
+// devuelve y la ve volver en el mismo clic, y no hay forma de pasar a otra cosa (0141).
+const { id: otraIgual } = await one(
+  `insert into task (type, product_id, qty_base, packaging_level_id, from_location_id,
+     to_location_id, priority, min_level, flow, status)
+   select type, product_id, qty_base, packaging_level_id, from_location_id,
+     to_location_id, priority, min_level, flow, 'READY'
+   from task where id = $1
+   returning id`,
+  [vueltaTarea],
+)
+await one(`select devolver_tarea($1, 'sigue sin estar el pallet')`, [vueltaTarea])
+const laOtra = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
+check(
+  laOtra?.id === otraIgual,
+  'y si hay otra cosa que hacer se le da la otra, no la que acaba de devolver',
+)
+
+// Y cuando ya no hay otra cosa, entonces si: la devuelta es mejor que quedarse parado.
+await db.query(`update task set status = 'DONE', completed_at = now() where id = $1`, [otraIgual])
+const yaNoHayOtra = await one(`select * from claim_next_task(array['PUTAWAY']::task_type[])`)
+check(
+  yaNoHayOtra?.id === vueltaTarea,
+  'y cuando no queda nada mas, le vuelve la suya antes que dejarlo sin trabajo',
 )
 
 await db.close()

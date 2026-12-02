@@ -46,7 +46,7 @@ export default async function TurnoPage() {
       reparte
         ? supabase
             .from('trabajo_empezado')
-            .select('task_id, profile_id, full_name, sku, producto, matricula, lugar, vueltas')
+            .select('task_id, profile_id, full_name, sku, producto, matricula, lugar, vueltas, started_at')
             .order('full_name')
         : { data: null },
     ])
@@ -125,6 +125,7 @@ export default async function TurnoPage() {
               matricula: t.matricula,
               lugar: t.lugar,
               vueltas: t.vueltas ?? 0,
+              empezada: t.started_at !== null,
             }),
           )}
         />

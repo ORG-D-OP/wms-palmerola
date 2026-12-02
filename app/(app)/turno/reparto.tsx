@@ -34,6 +34,7 @@ export type EnMano = {
   matricula: string | null
   lugar: string | null
   vueltas: number
+  empezada: boolean
 }
 
 /**
@@ -206,7 +207,7 @@ function EnCurso({ tareas }: { tareas: EnMano[] }) {
   return (
     <div className="flex flex-col gap-2 border-t border-borde pt-4">
       <div>
-        <h3 className="text-lg">Lo que anda empezado</h3>
+        <h3 className="text-lg">Lo que llevan en la mano</h3>
         <p className="text-sm text-azul/60">
           Mientras traigan algo en la mano no se les puede mover de andén. Si no lo pueden
           terminar, devuélvelo a la cola.
@@ -223,6 +224,7 @@ function EnCurso({ tareas }: { tareas: EnMano[] }) {
                   {t.producto ?? t.sku ?? 'sin producto'}
                   {t.matricula ? ` · ${t.matricula}` : ''}
                   {t.lugar ? ` · ${t.lugar}` : ''}
+                  {t.empezada ? '' : ' · tomada, sin empezar'}
                   {t.vueltas > 0
                     ? ` · ya volvió ${plural(t.vueltas, 'vez', 'veces')}`
                     : ''}

@@ -16,6 +16,26 @@ import { BOTON_SUAVE, CAMPO, ETIQUETA } from './campos'
  * encontrar el pallet. La razón es obligatoria porque es lo que el jefe lee para saber si la
  * tarea se puede volver a mandar o si hay algo que arreglar en la bodega.
  */
+/**
+ * Lo que se le dice al que acaba de devolver una tarea.
+ *
+ * Cuando no queda nadie más a quien dársela, la cola se la devuelve a él mismo. Eso es de la
+ * 0124 y está bien —entre las dos veces puede que alguien haya puesto el pallet donde va—,
+ * pero entonces no vale decirle «aquí tienes la siguiente», porque es la misma de antes: el
+ * que está solo en el turno la devuelve, la ve volver y no entiende qué pasó. Así que se le
+ * dice, y se le dice por dónde sale de verdad.
+ */
+export function volvioALaCola(que: string, siguiente: 'la misma' | 'otra' | 'ninguna') {
+  if (siguiente === 'la misma') {
+    return (
+      `Ahora mismo no hay nadie más a quien dársela, así que te vuelve la misma ${que}. ` +
+      'Si de verdad no se puede hacer, el jefe de bodega te la quita desde Disponibilidad.'
+    )
+  }
+  if (siguiente === 'otra') return `La ${que} volvió a la cola. Aquí tienes la siguiente.`
+  return `La ${que} volvió a la cola. No queda nada más por ahora.`
+}
+
 export function NoPuedo({
   pending,
   devolver,
@@ -58,7 +78,11 @@ export function NoPuedo({
       />
       <button
         type="button"
-        onClick={() => devolver(razon)}
+        onClick={() => {
+          setAbierto(false)
+          setRazon('')
+          devolver(razon)
+        }}
         disabled={pending}
         className={BOTON_SUAVE}
       >

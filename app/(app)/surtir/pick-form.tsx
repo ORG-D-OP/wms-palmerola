@@ -6,7 +6,7 @@ import { RackFace } from '@/components/rack-face'
 import { WarehouseCanvas } from '@/components/warehouse-canvas'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { SinTarea } from '@/components/ui/sin-tarea'
-import { NoPuedo } from '@/components/ui/no-puedo'
+import { NoPuedo, volvioALaCola } from '@/components/ui/no-puedo'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { desglose, textoCajas } from '@/lib/cajas'
 import { Icon } from '@/components/ui/icon'
@@ -80,7 +80,9 @@ export function PickForm() {
   const [motivo, setMotivo] = useState('No hay nada que surtir ahora.')
   const [pending, startTransition] = useTransition()
 
-  const tomar = useCallback(() => {
+  // `devuelta` es la orden que se acaba de soltar: hace falta para saber si la que llega es
+  // otra o la misma de vuelta, que es lo que pasa cuando no hay nadie más a quien dársela.
+  const tomar = useCallback((devuelta?: string) => {
     startTransition(async () => {
       setError(null)
       setCodigo(null)
@@ -93,7 +95,11 @@ export function PickForm() {
       if (!res.pick) {
         setPick(null)
         if (res.motivo) setMotivo(res.motivo)
+        if (devuelta) setRecibo(volvioALaCola('orden', 'ninguna'))
         return setPaso('sin')
+      }
+      if (devuelta) {
+        setRecibo(volvioALaCola('orden', res.pick.taskId === devuelta ? 'la misma' : 'otra'))
       }
       setPick(res.pick)
       setVerCara(false)
@@ -111,7 +117,7 @@ export function PickForm() {
     startTransition(async () => {
       const res = await devolverSurtido({ taskId: pick.taskId, razon })
       if (!res.ok) return setError(res.error)
-      tomar()
+      tomar(pick.taskId)
     })
   }
 
@@ -182,7 +188,7 @@ export function PickForm() {
     return (
       <div className="flex flex-col gap-4">
         {aviso}
-        <SinTarea texto={motivo} error={error} reintentar={tomar} />
+        <SinTarea texto={motivo} error={error} reintentar={() => tomar()} />
       </div>
     )
   }

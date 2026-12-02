@@ -6,7 +6,7 @@ import { WarehouseCanvas } from '@/components/warehouse-canvas'
 import { RackFace } from '@/components/rack-face'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { SinTarea } from '@/components/ui/sin-tarea'
-import { NoPuedo } from '@/components/ui/no-puedo'
+import { NoPuedo, volvioALaCola } from '@/components/ui/no-puedo'
 import { BOTON_SUAVE } from '@/components/ui/campos'
 import { Icon } from '@/components/ui/icon'
 import {
@@ -46,15 +46,19 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const [cerrando, setCerrando] = useState(false)
   const [razon, setRazon] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // Lo que acaba de pasar y salió bien. Aparte del error a propósito: devolver una tarea es
+  // algo que sale bien, y salía en rojo porque compartía el mismo hueco.
+  const [nota, setNota] = useState<string | null>(null)
   // Por qué no hay nada: casi nunca es que la bodega esté al día. Ver `porQueNoHayNada`.
   const [motivo, setMotivo] = useState('No hay nada que guardar ahora.')
   const [pending, startTransition] = useTransition()
 
   // Con `aviso` se pide la siguiente tarea sin borrar lo que acaba de pasar: es el caso de la
   // tarea que cambió de franja de montacargas y ya no es de quien la traía.
-  const tomar = useCallback((aviso?: string) => {
+  const tomar = useCallback((aviso?: string, devuelta?: string) => {
     startTransition(async () => {
       setError(aviso ?? null)
+      setNota(null)
       const res = await claimPutaway()
       if (!res.ok) {
         setPaso('sin')
@@ -63,7 +67,11 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
       if (!res.job) {
         setJob(null)
         if (res.motivo) setMotivo(res.motivo)
+        if (devuelta) setNota(volvioALaCola('tarea', 'ninguna'))
         return setPaso('sin')
+      }
+      if (devuelta) {
+        setNota(volvioALaCola('tarea', res.job.taskId === devuelta ? 'la misma' : 'otra'))
       }
       setJob(res.job)
       setVerCara(false)
@@ -124,11 +132,16 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
       const res = await devolverGuardado({ taskId: job.taskId, razon })
       if (!res.ok) return setError(res.error)
       setGuardadoEn(null)
-      tomar('La tarea volvió a la cola. Aquí tienes la siguiente.')
+      tomar(undefined, job.taskId)
     })
   }
 
-  const recibo = guardadoEn ? <Logro>Guardado en {guardadoEn}.</Logro> : null
+  const recibo = (
+    <>
+      {guardadoEn ? <Logro>Guardado en {guardadoEn}.</Logro> : null}
+      {nota ? <Logro>{nota}</Logro> : null}
+    </>
+  )
 
   if (paso === 'buscando') {
     return (
