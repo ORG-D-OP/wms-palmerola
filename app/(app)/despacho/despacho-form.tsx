@@ -83,6 +83,14 @@ export function DespachoForm({
 }) {
   const [camion, setCamion] = useState<Camion | null>(abierto)
   const [aviso, setAviso] = useState('')
+  /**
+   * La respuesta al escaneo va pegada al escaneo, y no al final de la pantalla.
+   *
+   * Visto a clic: escaneé un producto que todavía no estaba surtido y la negativa salió
+   * veinticinco mil caracteres más abajo, debajo de la hoja entera y de los botones. Desde el
+   * andén parecía que el escaneo no había hecho nada.
+   */
+  const [errorEscaneo, setErrorEscaneo] = useState('')
   const [error, setError] = useState('')
   const [verLista, setVerLista] = useState(false)
   const [cerrandoCorto, setCerrandoCorto] = useState(false)
@@ -257,10 +265,11 @@ export function DespachoForm({
       const res = await chequear(camion.id, codigo)
       if (!res.ok) {
         setAviso('')
-        return setError(res.error)
+        return setErrorEscaneo(res.error)
       }
       setCamion(res.camion)
       setAviso(res.aviso)
+      setErrorEscaneo('')
       setError('')
     })
 
@@ -278,6 +287,7 @@ export function DespachoForm({
       setCamion(res.camion)
       setCerrandoCorto(false)
       setAviso('')
+      setErrorEscaneo('')
       setError('')
     })
 
@@ -310,6 +320,7 @@ export function DespachoForm({
             onScan={marcar}
           />
           {aviso ? <Logro>{aviso}</Logro> : null}
+          {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
         </>
       ) : (
         <p className="text-sm text-azul/60">
@@ -459,6 +470,7 @@ export function DespachoForm({
           onClick={() => {
             setCamion(null)
             setError('')
+            setErrorEscaneo('')
             setAviso('')
           }}
           className={BOTON_SUAVE}
