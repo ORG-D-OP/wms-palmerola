@@ -94,6 +94,13 @@ export type Database = {
             foreignKeyName: "allocation_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
+            referencedRelation: "reabastecimientos_pendientes"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "allocation_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
             referencedRelation: "task"
             referencedColumns: ["id"]
           },
@@ -130,6 +137,7 @@ export type Database = {
           is_active: boolean
           name: string
           replenish_pct: number
+          short_name: string | null
           site_id: string
           type_code: string
         }
@@ -143,6 +151,7 @@ export type Database = {
           is_active?: boolean
           name: string
           replenish_pct?: number
+          short_name?: string | null
           site_id: string
           type_code: string
         }
@@ -155,6 +164,7 @@ export type Database = {
           is_active?: boolean
           name?: string
           replenish_pct?: number
+          short_name?: string | null
           site_id?: string
           type_code?: string
         }
@@ -438,7 +448,106 @@ export type Database = {
           resuelta_at?: string | null
           resuelta_por?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "anden_de_carga"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "anden_de_recibo"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "conteos_pendientes"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "inventario"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "location"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "posicion_detalle"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "retornables"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_motivo_fkey"
+            columns: ["motivo"]
+            isOneToOne: false
+            referencedRelation: "en_la_jaula"
+            referencedColumns: ["motivo_code"]
+          },
+          {
+            foreignKeyName: "devolucion_motivo_fkey"
+            columns: ["motivo"]
+            isOneToOne: false
+            referencedRelation: "motivo_de_devolucion"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "devolucion_packaging_level_id_fkey"
+            columns: ["packaging_level_id"]
+            isOneToOne: false
+            referencedRelation: "packaging_level"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_detail"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "devolucion_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "inventario"
+            referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "devolucion_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "product_readiness"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       dock_door: {
         Row: {
@@ -996,6 +1105,13 @@ export type Database = {
             foreignKeyName: "location_reserved_by_task_id_fkey"
             columns: ["reserved_by_task_id"]
             isOneToOne: false
+            referencedRelation: "reabastecimientos_pendientes"
+            referencedColumns: ["task_id"]
+          },
+          {
+            foreignKeyName: "location_reserved_by_task_id_fkey"
+            columns: ["reserved_by_task_id"]
+            isOneToOne: false
             referencedRelation: "task"
             referencedColumns: ["id"]
           },
@@ -1294,7 +1410,22 @@ export type Database = {
           reason_code?: string
           sort_order?: number
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "motivo_de_devolucion_reason_code_fkey"
+            columns: ["reason_code"]
+            isOneToOne: false
+            referencedRelation: "motivo_de_desguace"
+            referencedColumns: ["code"]
+          },
+          {
+            foreignKeyName: "motivo_de_devolucion_reason_code_fkey"
+            columns: ["reason_code"]
+            isOneToOne: false
+            referencedRelation: "reason_code"
+            referencedColumns: ["code"]
+          },
+        ]
       }
       order_line: {
         Row: {
@@ -2550,6 +2681,7 @@ export type Database = {
           created_at: string
           expiry_block_days: number
           forecast_zone: string
+          hold_location_minutes: number
           id: string
           max_shift_hours: number
           name: string
@@ -2566,6 +2698,7 @@ export type Database = {
           created_at?: string
           expiry_block_days?: number
           forecast_zone?: string
+          hold_location_minutes?: number
           id?: string
           max_shift_hours?: number
           name: string
@@ -2581,6 +2714,7 @@ export type Database = {
           created_at?: string
           expiry_block_days?: number
           forecast_zone?: string
+          hold_location_minutes?: number
           id?: string
           max_shift_hours?: number
           name?: string
@@ -2899,6 +3033,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "kpi_tarea"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "reabastecimientos_pendientes"
+            referencedColumns: ["task_id"]
           },
           {
             foreignKeyName: "stock_count_task_id_fkey"
@@ -3251,6 +3392,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "kpi_tarea"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tarea_devuelta_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "reabastecimientos_pendientes"
+            referencedColumns: ["task_id"]
           },
           {
             foreignKeyName: "tarea_devuelta_task_id_fkey"
@@ -3728,30 +3876,6 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
-      criterio_de_rango: {
-        Row: {
-          nombre: string | null
-          orden: number | null
-          posiciones: number | null
-          tipo: string | null
-          valor: string | null
-        }
-        ComputedFields: never
-        Relationships: []
-      }
-      destino_de_posicion: {
-        Row: {
-          area_code: string | null
-          code: string | null
-          detalle: string | null
-          guarda_producto: boolean | null
-          name: string | null
-          sort_order: number | null
-          usage_code: string | null
-        }
-        ComputedFields: never
-        Relationships: []
-      }
       barcode_conflict: {
         Row: {
           bases: number | null
@@ -3788,6 +3912,17 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      criterio_de_rango: {
+        Row: {
+          nombre: string | null
+          orden: number | null
+          posiciones: number | null
+          tipo: string | null
+          valor: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       despacho_progreso: {
         Row: {
           anden: string | null
@@ -3802,6 +3937,19 @@ export type Database = {
           status: Database["public"]["Enums"]["order_status"] | null
           surtido: number | null
           transporte: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      destino_de_posicion: {
+        Row: {
+          area_code: string | null
+          code: string | null
+          detalle: string | null
+          guarda_producto: boolean | null
+          name: string | null
+          sort_order: number | null
+          usage_code: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -4430,6 +4578,7 @@ export type Database = {
           vueltas: number | null
           zona: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       recuentos: {
@@ -4472,6 +4621,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "kpi_tarea"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "reabastecimientos_pendientes"
+            referencedColumns: ["task_id"]
           },
           {
             foreignKeyName: "stock_count_task_id_fkey"
@@ -4939,7 +5095,11 @@ export type Database = {
     }
     Functions: {
       abrir_ingreso_sin_aviso: {
-        Args: { p_dock_location_id?: string; p_nota?: string; p_origen?: string }
+        Args: {
+          p_dock_location_id?: string
+          p_nota?: string
+          p_origen?: string
+        }
         Returns: {
           cajas_sap: number | null
           cierre_nota: string | null
@@ -4969,15 +5129,15 @@ export type Database = {
       acta_de_ingreso: {
         Args: { p_pedido: string }
         Returns: {
-          cajas_contadas: number | null
-          cajas_hoja: number | null
-          cerrado: boolean | null
-          no_llegaron: number | null
-          nota: string | null
-          pallets: number | null
-          pedido: string | null
-          recibidos: number | null
-          sin_aviso: boolean | null
+          cajas_contadas: number
+          cajas_hoja: number
+          cerrado: boolean
+          no_llegaron: number
+          nota: string
+          pallets: number
+          pedido: string
+          recibidos: number
+          sin_aviso: boolean
         }[]
       }
       ajustar_aviso_reabastecimiento: {
@@ -4991,6 +5151,7 @@ export type Database = {
           is_active: boolean
           name: string
           replenish_pct: number
+          short_name: string | null
           site_id: string
           type_code: string
         }
@@ -5012,6 +5173,7 @@ export type Database = {
           is_active: boolean
           name: string
           replenish_pct: number
+          short_name: string | null
           site_id: string
           type_code: string
         }
@@ -5025,6 +5187,17 @@ export type Database = {
       alcance_de: { Args: { p_profile_id: string }; Returns: number }
       apartar_linea: { Args: { p_order_line_id: string }; Returns: number }
       apartar_lo_que_falta: { Args: { p_order_id?: string }; Returns: number }
+      apartar_un_hueco: {
+        Args: {
+          p_expiry?: string
+          p_lot?: string
+          p_max_level?: number
+          p_min_level?: number
+          p_product_id: string
+          p_task_id: string
+        }
+        Returns: string
+      }
       apply_stock_delta: {
         Args: {
           p_delta: number
@@ -5062,11 +5235,13 @@ export type Database = {
         Returns: {
           barcode: string | null
           code: string
+          consolida_pct: number
           created_at: string
           id: string
           is_active: boolean
           name: string
           replenish_pct: number
+          short_name: string | null
           site_id: string
           type_code: string
         }
@@ -5116,7 +5291,7 @@ export type Database = {
       buscar_hueco_otra_vez: {
         Args: { p_task_id: string }
         Returns: {
-          aviso: string | null
+          aviso: string
           code: string
           era_la_misma: boolean
         }[]
@@ -5394,7 +5569,12 @@ export type Database = {
         }
       }
       completar_reabastecimiento: {
-        Args: { p_destino: string; p_origen: string; p_pallet?: string; p_task_id: string }
+        Args: {
+          p_destino: string
+          p_origen: string
+          p_pallet?: string
+          p_task_id: string
+        }
         Returns: {
           a: string
           cantidad: number
@@ -5577,7 +5757,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
-      es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
       empezar_reabastecimiento: {
         Args: { p_origen: string; p_pallet?: string; p_task_id: string }
         Returns: {
@@ -5591,6 +5770,7 @@ export type Database = {
           vence: string
         }[]
       }
+      es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
       es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
       es_del_anden_de: {
         Args: {
@@ -5609,6 +5789,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      estado_de: { Args: { p_location_ids: string[] }; Returns: string[] }
       existencia_de: {
         Args: { p_texto: string }
         Returns: {
@@ -5729,7 +5910,6 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      kpi_dias_atras: { Args: Record<PropertyKey, never>; Returns: number }
       jaula_de_devoluciones: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -5766,6 +5946,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      kpi_dias_atras: { Args: Record<PropertyKey, never>; Returns: number }
       kpi_por_persona: {
         Args: { p_desde?: string; p_hasta?: string }
         Returns: {
@@ -6209,8 +6390,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      release_order: { Args: { p_order_id: string }; Returns: number }
-      reloj_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
       registrar_devolucion: {
         Args: {
           p_cajas: number
@@ -6229,6 +6408,8 @@ export type Database = {
           sku: string
         }[]
       }
+      release_order: { Args: { p_order_id: string }; Returns: number }
+      reloj_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
       reordenar: {
         Args: { p_destino: string; p_origen: string; p_pallet?: string }
         Returns: {
@@ -6240,7 +6421,7 @@ export type Database = {
           sku: string
         }[]
       }
-      reserva_de_hueco: { Args: never; Returns: string }
+      reserva_de_hueco: { Args: Record<PropertyKey, never>; Returns: string }
       resolver_devolucion: {
         Args: {
           p_cambiar_a?: string
