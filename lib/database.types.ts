@@ -3781,9 +3781,9 @@ export type Database = {
         Row: {
           aisle_width_mm: number | null
           bays: number
+          bays_per_frame: number
           depth_columns: number
           is_provisional: boolean
-          bays_per_frame: number
           lane_depth: number
           level_height_mm: number | null
           levels: number
@@ -3796,9 +3796,9 @@ export type Database = {
         Insert: {
           aisle_width_mm?: number | null
           bays: number
+          bays_per_frame?: number
           depth_columns: number
           is_provisional?: boolean
-          bays_per_frame?: number
           lane_depth?: number
           level_height_mm?: number | null
           levels?: number
@@ -3810,9 +3810,9 @@ export type Database = {
         Update: {
           aisle_width_mm?: number | null
           bays?: number
+          bays_per_frame?: number
           depth_columns?: number
           is_provisional?: boolean
-          bays_per_frame?: number
           lane_depth?: number
           level_height_mm?: number | null
           levels?: number
@@ -4506,8 +4506,8 @@ export type Database = {
       rack_elevacion: {
         Row: {
           apartada: boolean | null
-          bastidor: number | null
           bahia: number | null
+          bastidor: number | null
           code: string | null
           expiry_date: string | null
           fondo: number | null
