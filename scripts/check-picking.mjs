@@ -544,3 +544,172 @@ check(
   huecoOcupado?.ocupada_por === 'Jabon que estorba',
   `pero el aviso nombra al que la tiene en vez de prometer un hueco (${huecoOcupado?.ocupada_por})`,
 )
+
+// ---------------------------------------------------------------------------------------
+// El oficio de la tarea: las cajas al auxiliar, los pallets al montacarguista (0147)
+// ---------------------------------------------------------------------------------------
+// En la bodega esta dicho desde siempre y el sistema no lo sabia: a un montacarguista le caian
+// ordenes de «saca 2 cajas» y a un auxiliar pallets enteros de 1,200 unidades. Lo decide
+// `apartar_linea` al armar la tarea, que es donde se sabe: del almacen salen pallets y de las
+// caras de picking salen cajas.
+
+await como(jefe)
+
+// La cola se deja limpia: lo que caiga abajo tiene que ser lo de esta prueba y no lo de arriba.
+await db.query(`delete from allocation`)
+await db.query(`delete from task where type = 'PICK'`)
+await db.query(`update stock set qty_allocated = 0`)
+
+const { id: oficio } = await one(
+  `insert into product (sku, name, base_uom) values ('P-OFICIO', 'Galleta de dos oficios', 'ST')
+   returning id`,
+)
+const { id: cajaOficio } = await one(
+  `insert into packaging_level (product_id, code, qty_base_units) values ($1, 'CASE', 24)
+   returning id`,
+  [oficio],
+)
+
+// Un pallet entero en el almacen y unas cajas sueltas en una cara de picking.
+const { id: palletEntero } = await one(`insert into lpn (code) values ('SN26OFICIO1') returning id`)
+await one(
+  `select post_movement(p_type => 'RECEIPT', p_product_id => $1, p_qty => 240,
+     p_to_location_id => (select id from location where code = 'F1-012-01'), p_lpn_id => $2,
+     p_lot => 'OFI', p_expiry => '2028-06-30')`,
+  [oficio, palletEntero],
+)
+await one(
+  `select post_movement(p_type => 'RECEIPT', p_product_id => $1, p_qty => 96,
+     p_to_location_id => (select id from location where code = 'F1-004-11'),
+     p_lot => 'OFI', p_expiry => '2028-06-30')`,
+  [oficio],
+)
+
+const { id: pedidoOficio } = await one(
+  `insert into sales_order (code, dock_door_id) values ('PED-OFICIO', $1) returning id`,
+  [dock],
+)
+const { id: lineaOficio } = await one(
+  `insert into order_line (order_id, line_no, product_id, packaging_level_id, qty_base)
+   values ($1, 1, $2, $3, 336) returning id`,
+  [pedidoOficio, oficio, cajaOficio],
+)
+await one(`select apartar_linea($1) as n`, [lineaOficio])
+
+const repartidas = await db.query(
+  `select t.full_pallet, t.qty_base, l.code from task t
+   join location l on l.id = t.from_location_id
+   where t.type = 'PICK' and t.product_id = $1 order by t.full_pallet desc`,
+  [oficio],
+)
+check(
+  repartidas.rows.length === 2 &&
+    repartidas.rows[0].full_pallet === true &&
+    repartidas.rows[1].full_pallet === false,
+  'la linea se parte en dos: el pallet entero del almacen y las cajas de la cara',
+)
+
+// El montacarguista, con la maquina de piso: el pallet de esta prueba esta en el suelo.
+const { id: deMaquina } = await one(
+  `insert into auth.users (email) values ('montacarga@ejemplo.test') returning id`,
+)
+await db.query(
+  `update profile set is_active = true, approved_at = now(), role = 'montacargista'
+   where id = '${deMaquina}'`,
+)
+
+await como(operario)
+const alAuxiliar = await one(`select * from claim_next_task(array['PICK']::task_type[])`)
+check(
+  alAuxiliar?.full_pallet === false,
+  'al auxiliar le cae la de cajas, nunca el pallet entero',
+)
+
+await como(deMaquina)
+await one(`select iniciar_turno('MONTACARGA_PISO')`)
+const alMontacarguista = await one(`select * from claim_next_task(array['PICK']::task_type[])`)
+check(
+  alMontacarguista?.full_pallet === true,
+  'y al montacarguista el pallet entero, nunca las cajas',
+)
+
+// Y con una sola clase en la cola, al que no es de ese oficio no le cae nada: no es que la
+// bodega este al dia, es que no es suyo, y la pantalla lo tiene que poder decir.
+await db.query(
+  `update task set status = 'READY', assigned_to = null, assigned_at = null
+   where id in ($1, $2)`,
+  [alAuxiliar.id, alMontacarguista.id],
+)
+await db.query(`delete from task where id = $1`, [alAuxiliar.id])
+
+await como(operario)
+const soloPallets = await one(`select * from claim_next_task(array['PICK']::task_type[])`)
+check(!soloPallets?.id, 'si solo quedan pallets, al auxiliar no le cae ninguno')
+const cola = await one(
+  `select de_mi_oficio, full_pallet from task_queue where id = $1`,
+  [alMontacarguista.id],
+)
+check(
+  cola?.de_mi_oficio === false && cola?.full_pallet === true,
+  'y la cola dice por que: ese pallet no es de su oficio',
+)
+
+// --- y una cara del nivel de abajo del rack se saca con la mano ---------------------------
+//
+// En esta bodega hay 304 caras de picking en el nivel 1 del rack y 198 en el suelo, y ninguna
+// mas arriba. A las dos se llega con la mano, que es lo que las hace caras. Si la altura de
+// una orden de cajas se midiera con el alcance del equipo —cero para el que anda a pie— esas
+// 304 se quedarian sin nadie: el auxiliar «no alcanza» y el montacarguista ya no hace cajas.
+
+await como(jefe)
+const { code: caraDeRack } = await one(
+  `select code from location
+    where kind = 'rack_double_deep' and level = 1 and depth_index = 1 and retired_at is null
+    order by code limit 1`,
+)
+await db.query(`select reasignar_area_por_codigo($1, 'PICKING')`, [caraDeRack])
+await one(
+  `select post_movement(p_type => 'RECEIPT', p_product_id => $1, p_qty => 48,
+     p_to_location_id => (select id from location where code = $2),
+     p_lot => 'OFI', p_expiry => '2028-06-30')`,
+  [oficio, caraDeRack],
+)
+
+const { id: lineaAlta } = await one(
+  `insert into order_line (order_id, line_no, product_id, packaging_level_id, qty_base)
+   values ($1, 2, $2, $3, 48) returning id`,
+  [pedidoOficio, oficio, cajaOficio],
+)
+await one(`select apartar_linea($1) as n`, [lineaAlta])
+
+const enLaCara = await one(
+  `select t.id, t.min_level, t.full_pallet from task t
+   join allocation a on a.task_id = t.id where a.order_line_id = $1`,
+  [lineaAlta],
+)
+check(
+  Number(enLaCara?.min_level) === 1 && enLaCara?.full_pallet === false,
+  'la orden de cajas de una cara de rack nace con su nivel y sin pallet entero',
+)
+
+await como(operario)
+const aMano = await one(`select * from claim_next_task(array['PICK']::task_type[])`)
+check(
+  aMano?.id === enLaCara.id,
+  'y al auxiliar que anda a pie le cae igual: a una cara se llega con la mano',
+)
+
+await como(jefe)
+await db.query(`update site set hand_pick_level = 0`)
+await db.query(
+  `update task set status = 'READY', assigned_to = null, assigned_at = null where id = $1`,
+  [enLaCara.id],
+)
+await como(operario)
+const yaNo = await one(`select * from claim_next_task(array['PICK']::task_type[])`)
+check(
+  !yaNo?.id,
+  'y hasta donde llega la mano es del sitio: puesto en cero, esa cara deja de ser suya',
+)
+await como(jefe)
+await db.query(`update site set hand_pick_level = 1`)

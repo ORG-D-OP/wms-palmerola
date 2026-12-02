@@ -16,6 +16,7 @@ import {
   type Camion,
   type Linea,
 } from './actions'
+import { cambiarAnden } from '../turno/actions'
 import { plural } from '@/lib/plural'
 import { desglose, textoCajas } from '@/lib/cajas'
 import { nombrePosicion } from '@/lib/posiciones'
@@ -93,6 +94,8 @@ export function DespachoForm({
   const [errorEscaneo, setErrorEscaneo] = useState('')
   const [error, setError] = useState('')
   const [verLista, setVerLista] = useState(false)
+  /** El andén al que ya se pasó en esta pantalla, para no volver a ofrecérselo. */
+  const [movido, setMovido] = useState<{ anden: string; liberadas: number } | null>(null)
   const [cerrandoCorto, setCerrandoCorto] = useState(false)
   const [cerrando, setCerrando] = useState(false)
   const [pending, empezar] = useTransition()
@@ -309,6 +312,55 @@ export function DespachoForm({
           <p className="text-sm text-azul/60">Documentos: {camion.entregas.join(', ')}</p>
         ) : null}
       </div>
+
+      {/*
+        El andén del camión y el andén del turno son dos cosas, y se veían como una.
+
+        Escoger el andén aquí le pone andén **al camión**; dónde está parada la persona lo
+        dice su turno, y eso es lo que la barra de arriba enseña. Así que el que metió el
+        camión en el andén 1 seguía leyendo «Andén 13» en su pantalla, que es donde descargó
+        esta mañana, y la contradicción no la explicaba nadie.
+
+        Se le dice y se le ofrece pasarse, como en Ingreso: el andén del turno decide qué cola
+        le da trabajo, y moverlo callando le mete un filtro que no pidió.
+      */}
+      {camion.anden && anden !== camion.anden && movido?.anden !== camion.anden ? (
+        <div className="flex flex-col gap-2 rounded-xl bg-celeste/15 p-3 text-sm">
+          <p>
+            Este camión carga en {nombrePosicion(camion.anden)}
+            {anden
+              ? `, y tu turno está en ${nombrePosicion(anden)}.`
+              : ', y tú trabajas en toda la bodega.'}{' '}
+            ¿Te paso a {nombrePosicion(camion.anden)}?
+          </p>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() =>
+              empezar(async () => {
+                const res = await cambiarAnden(camion.anden!)
+                if (!res.ok) return setError(res.error)
+                setMovido({ anden: camion.anden!, liberadas: res.liberadas })
+                setError('')
+              })
+            }
+            className={`${BOTON_SUAVE} self-start`}
+          >
+            {pending ? 'Pasando...' : `Sí, pásame a ${nombrePosicion(camion.anden)}`}
+          </button>
+        </div>
+      ) : null}
+
+      {movido ? (
+        <p className="text-sm text-azul/60">
+          Estás en {nombrePosicion(movido.anden)}.
+          {movido.liberadas > 0
+            ? ` ${plural(movido.liberadas, 'tarea', 'tareas')} sin empezar ${
+                movido.liberadas === 1 ? 'volvió' : 'volvieron'
+              } a la cola del andén que dejaste.`
+            : ''}
+        </p>
+      ) : null}
 
       {despachado ? (
         <Logro>El camión salió. No queda nada por hacer con esta hoja.</Logro>

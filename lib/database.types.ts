@@ -2681,6 +2681,7 @@ export type Database = {
           created_at: string
           expiry_block_days: number
           forecast_zone: string
+          hand_pick_level: number
           hold_location_minutes: number
           id: string
           max_shift_hours: number
@@ -2698,6 +2699,7 @@ export type Database = {
           created_at?: string
           expiry_block_days?: number
           forecast_zone?: string
+          hand_pick_level?: number
           hold_location_minutes?: number
           id?: string
           max_shift_hours?: number
@@ -2714,6 +2716,7 @@ export type Database = {
           created_at?: string
           expiry_block_days?: number
           forecast_zone?: string
+          hand_pick_level?: number
           hold_location_minutes?: number
           id?: string
           max_shift_hours?: number
@@ -3440,6 +3443,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null
@@ -3465,6 +3469,7 @@ export type Database = {
           expiry_date?: string | null
           flow?: string | null
           from_location_id?: string | null
+          full_pallet?: boolean
           id?: string
           lot?: string | null
           lpn_id?: string | null
@@ -3489,6 +3494,7 @@ export type Database = {
           expiry_date?: string | null
           flow?: string | null
           from_location_id?: string | null
+          full_pallet?: boolean
           id?: string
           lot?: string | null
           lpn_id?: string | null
@@ -4828,10 +4834,12 @@ export type Database = {
           created_at: string | null
           de_mi_equipo: boolean | null
           de_mi_flujo: boolean | null
+          de_mi_oficio: boolean | null
           devuelta_por_mi: boolean | null
           en_mi_anden: boolean | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean | null
           id: string | null
           min_level: number | null
           priority: number | null
@@ -4847,10 +4855,12 @@ export type Database = {
           created_at?: string | null
           de_mi_equipo?: never
           de_mi_flujo?: never
+          de_mi_oficio?: never
           devuelta_por_mi?: never
           en_mi_anden?: never
           flow?: string | null
           from_location_id?: string | null
+          full_pallet?: boolean | null
           id?: string | null
           min_level?: number | null
           priority?: number | null
@@ -4865,10 +4875,12 @@ export type Database = {
           created_at?: string | null
           de_mi_equipo?: never
           de_mi_flujo?: never
+          de_mi_oficio?: never
           devuelta_por_mi?: never
           en_mi_anden?: never
           flow?: string | null
           from_location_id?: string | null
+          full_pallet?: boolean | null
           id?: string | null
           min_level?: number | null
           priority?: number | null
@@ -5443,6 +5455,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null
@@ -5512,6 +5525,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null
@@ -5550,6 +5564,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null
@@ -5776,6 +5791,23 @@ export type Database = {
       }
       es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
       es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
+      es_de_la_maquina: {
+        Args: {
+          p_full_pallet: boolean
+          p_min_level: number
+          p_minimo: number
+          p_type: Database["public"]["Enums"]["task_type"]
+        }
+        Returns: boolean
+      }
+      es_de_mi_oficio: {
+        Args: {
+          p_full_pallet: boolean
+          p_rol: Database["public"]["Enums"]["user_role"]
+          p_type: Database["public"]["Enums"]["task_type"]
+        }
+        Returns: boolean
+      }
       es_del_anden_de: {
         Args: {
           p_from: string
@@ -6008,6 +6040,15 @@ export type Database = {
           roles_extra: Database["public"]["Enums"]["user_role"][]
         }[]
       }
+      llega_a_la_tarea: {
+        Args: {
+          p_alcance: number
+          p_full_pallet: boolean
+          p_min_level: number
+          p_type: Database["public"]["Enums"]["task_type"]
+        }
+        Returns: boolean
+      }
       lpn_contenido: {
         Args: { p_lpn_id: string }
         Returns: {
@@ -6049,6 +6090,7 @@ export type Database = {
         }[]
       }
       medianoche_de_su_dia: { Args: { p_momento: string }; Returns: string }
+      nivel_a_mano: { Args: Record<PropertyKey, never>; Returns: number }
       nivel_minimo_de: { Args: { p_profile_id: string }; Returns: number }
       pallets_de_carga_inicial: {
         Args: Record<PropertyKey, never>
@@ -6477,6 +6519,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null
@@ -6510,6 +6553,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null
@@ -6543,6 +6587,7 @@ export type Database = {
           expiry_date: string | null
           flow: string | null
           from_location_id: string | null
+          full_pallet: boolean
           id: string
           lot: string | null
           lpn_id: string | null

@@ -25,7 +25,9 @@ export async function porQueNoHayNada(
 ): Promise<string> {
   const { data } = await supabase
     .from('task_queue')
-    .select('al_alcance, de_mi_flujo, de_mi_equipo, en_mi_anden, devuelta_por_mi')
+    .select(
+      'al_alcance, de_mi_flujo, de_mi_equipo, de_mi_oficio, full_pallet, en_mi_anden, devuelta_por_mi',
+    )
     .eq('type', tipo)
 
   const cola = data ?? []
@@ -36,7 +38,23 @@ export async function porQueNoHayNada(
     return `Lo que queda por ${oficio} es del otro lado de la operación. Si te toca, cámbiate de lado al entrar a trabajo.`
   }
 
-  const alAlcance = delFlujo.filter((t) => t.al_alcance)
+  /*
+    El oficio va antes que la máquina y que el nivel, porque es el corte más ancho: las cajas
+    las sacan los auxiliares y los pallets completos los montacarguistas. Decirle a un
+    montacarguista que lo que queda «está muy alto» cuando lo que queda son dos cajas de una
+    cara de picking lo manda a cambiar de máquina para nada.
+
+    Y como las dos razones son la una del revés de la otra, se dicen distinto: al que lleva
+    máquina le sobran cajas y al que anda a pie le sobran pallets.
+  */
+  const deMiOficio = delFlujo.filter((t) => t.de_mi_oficio)
+  if (deMiOficio.length === 0) {
+    return delFlujo.every((t) => t.full_pallet)
+      ? `Lo que queda por ${oficio} son pallets completos, y ésos los lleva el montacarguista. Tú sacas las cajas.`
+      : `Lo que queda por ${oficio} son cajas de picking, y ésas las sacan los auxiliares a mano. Tú te llevas los pallets completos.`
+  }
+
+  const alAlcance = deMiOficio.filter((t) => t.al_alcance)
   if (alAlcance.length === 0) {
     return `Queda trabajo por ${oficio}, pero está en alturas que tu equipo no alcanza. Avisa al jefe para que lo tome un montacarguista de rack.`
   }
