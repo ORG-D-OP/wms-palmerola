@@ -290,7 +290,10 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
                   className={CAMPO}
                   value={razon}
                   onChange={(e) => setRazon(e.target.value)}
-                  placeholder="No hay hueco de su grupo"
+                  // Con puntos suspensivos y en ejemplo: el de antes se leía como una
+                  // respuesta válida y alguien lo copió tal cual, así que un pallet se
+                  // quedó tres días con una razón que no era la suya.
+                  placeholder="Llegó mojado, está roto, no es el producto…"
                 />
                 <button type="button" onClick={cerrar} disabled={pending} className={BOTON_SUAVE}>
                   Cerrar la tarea y dejarlo donde está
