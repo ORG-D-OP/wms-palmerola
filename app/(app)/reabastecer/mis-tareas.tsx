@@ -8,7 +8,7 @@ import { Icon } from '@/components/ui/icon'
 import { plural } from '@/lib/plural'
 import { textoCajas } from '@/lib/cajas'
 import { fecha } from '@/lib/fechas'
-import { nombrePosicion } from '@/lib/posiciones'
+import { frenteOFondo, nombrePosicion } from '@/lib/posiciones'
 import { devolver, terminar, tomar, verOrigen, type Hecho, type Origen } from './actions'
 
 export type Pendiente = {
@@ -163,8 +163,14 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
                 <p className="flex flex-wrap items-center gap-1.5 text-sm">
                   <Icon name="moving" className="!text-[18px] text-azul/60" />
                   <span className="tabular-nums">{nombrePosicion(p.origen)}</span>
+                  {frenteOFondo(p.origen) ? (
+                    <span className="text-azul/60">{frenteOFondo(p.origen)}</span>
+                  ) : null}
                   <span className="text-azul/60">a</span>
                   <span className="tabular-nums">{nombrePosicion(p.destino)}</span>
+                  {frenteOFondo(p.destino) ? (
+                    <span className="text-azul/60">{frenteOFondo(p.destino)}</span>
+                  ) : null}
                 </p>
                 <p className="text-sm text-azul/60">
                   {p.matricula ?? 'Sin matrícula'} · {textoCajas(p.unidades, p.porCaja)}
@@ -220,8 +226,9 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
                         onScan={dejarEn(p.tarea)}
                       />
                       <p className="text-sm text-azul/60">
-                        Va a {nombrePosicion(origen.a)}. Lo que quede ahí se sube encima del
-                        pallet nuevo.
+                        Va a {nombrePosicion(origen.a)}
+                        {frenteOFondo(origen.a) ? `, ${frenteOFondo(origen.a)}` : ''}. Lo que
+                        quede ahí se sube encima del pallet nuevo.
                       </p>
                     </>
                   )}

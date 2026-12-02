@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { Icon } from '@/components/ui/icon'
 import { fecha } from '@/lib/fechas'
-import { nombrePosicion } from '@/lib/posiciones'
+import { frenteOFondo, nombrePosicion } from '@/lib/posiciones'
 import { plural } from '@/lib/plural'
 
 export type Varado = {
@@ -65,6 +65,9 @@ export function Varados({ varados }: { varados: Varado[] }) {
           >
             <span className="font-mono">{v.matricula}</span>
             <span>{nombrePosicion(v.donde)}</span>
+            {frenteOFondo(v.donde) ? (
+              <span className="text-azul/60">{frenteOFondo(v.donde)}</span>
+            ) : null}
             <span className="text-azul/70">
               {v.sku} · {v.producto}
             </span>

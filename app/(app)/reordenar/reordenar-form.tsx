@@ -7,6 +7,7 @@ import { BOTON_SUAVE } from '@/components/ui/campos'
 import { mover, verLugar, type Cosa, type Hecho } from './actions'
 import { plural } from '@/lib/plural'
 import { fecha } from '@/lib/fechas'
+import { posicionEnPalabras } from '@/lib/posiciones'
 
 const cantidad = (c: Cosa) =>
   [
@@ -98,6 +99,11 @@ export function ReordenarForm() {
           </button>
         </div>
         <p className="text-lg tabular-nums">{elegida?.posicion ?? origen}</p>
+        {posicionEnPalabras(elegida?.posicion ?? origen) ? (
+          <p className="text-sm text-azul/70">
+            {posicionEnPalabras(elegida?.posicion ?? origen)}
+          </p>
+        ) : null}
       </div>
 
       {elegida ? (
