@@ -494,6 +494,17 @@ check(zonaInventada?.includes('No hay zona'), 'una zona que no existe se rechaza
 const areaInventada = await fails(`select * from lanzar_conteo(null, 'NO-EXISTE')`)
 check(areaInventada?.includes('No hay ningún área'), 'y un area que no existe, igual')
 
+// Una tercera cara de picking con existencia. El reparto en tramos de aqui abajo necesita al
+// menos dos posiciones que contar, y de las dos de arriba una se vacio surtiendo: desde la
+// 0147 el auxiliar se lleva la orden de cajas y no la del pallet del almacen, que es del
+// montacarguista. Lo que se prueba abajo es el reparto, no cuantas caras sobraron.
+await db.query(`select reasignar_area_por_codigo('F3-004-18', 'PICKING')`)
+await one(
+  `select post_movement('RECEIPT'::movement_type, $1::uuid, 240::numeric, null, $2::uuid, null,
+     'L1'::text, '2027-06-30'::date)`,
+  [producto, (await posicion('F3-004-18')).id],
+)
+
 // Nadie trabajando: las tareas quedan en la cola.
 const conExistencia = await one(
   `select count(distinct s.location_id)::int as n from stock s
