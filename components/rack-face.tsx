@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Icon } from './ui/icon'
 import { fecha } from '@/lib/fechas'
+import { posicionEnPalabras } from '@/lib/posiciones'
 
 export type Celda = {
   code: string
@@ -62,7 +63,14 @@ export function RackFace({ cara, destino }: { cara: Cara; destino?: string }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-x-auto pb-1">
-        <table className="border-separate border-spacing-0.5">
+        {/*
+          El hueco entre bahías tiene que ser mucho mayor que el de dentro de la pareja. Con
+          2 px fuera y 1 px dentro se leían 32 cuadros iguales en fila, y eso se entiende como
+          32 pallets de lado —que es lo que parece en el alzado del plano, donde entre poste y
+          poste caben dos—. No son de lado: son uno detrás de otro, y la profundidad en un
+          alzado no se dibuja. Separando las bahías, la cara se lee como 16 parejas.
+        */}
+        <table className="border-separate border-spacing-x-1.5 border-spacing-y-0.5">
           <caption className="sr-only">
             Cara del carril {cara.carril}: {cara.bahias} bahías por {cara.niveles} niveles
           </caption>
@@ -84,9 +92,13 @@ export function RackFace({ cara, destino }: { cara: Cara; destino?: string }) {
                             type="button"
                             disabled={!c}
                             onClick={() => setElegida(c ?? null)}
-                            title={c?.code}
+                            title={c ? `${c.code} · ${posicionEnPalabras(c.code)}` : undefined}
                             aria-label={
-                              c ? `${c.code}${c.sku ? `, ${c.sku}` : ', libre'}` : 'sin posición'
+                              c
+                                ? `${c.code}, ${posicionEnPalabras(c.code)}${
+                                    c.sku ? `, ${c.sku}` : ', libre'
+                                  }`
+                                : 'sin posición'
                             }
                             className={`h-7 w-4 rounded-[3px] border border-borde/60 ${claseDe(c)} ${
                               esDestino ? 'ring-2 ring-[var(--verde)]' : ''
@@ -124,7 +136,11 @@ export function RackFace({ cara, destino }: { cara: Cara; destino?: string }) {
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-3 rounded-[3px] bg-azul-08" /> otro uso
         </span>
-        <span>Cada bahía son {cara.fondos} posiciones: frente y fondo.</span>
+        <span>
+          Cada bahía son {cara.fondos} posiciones, <strong>una detrás de otra</strong>: de cada
+          pareja, la de la izquierda es el frente —la que alcanzas desde el pasillo— y la de la
+          derecha es el fondo, que está detrás. No están de lado.
+        </span>
       </div>
 
       {elegida ? (
@@ -132,10 +148,7 @@ export function RackFace({ cara, destino }: { cara: Cara; destino?: string }) {
           <Icon name="shelves" className="shrink-0 text-azul/60" />
           <div className="min-w-0 flex-1">
             <p className="text-lg tabular-nums">{elegida.code}</p>
-            <p className="text-sm text-azul/60">
-              Bahía {elegida.bahia}, nivel {elegida.nivel},{' '}
-              {elegida.fondo === 1 ? 'al frente' : 'al fondo'}
-            </p>
+            <p className="text-sm text-azul/60">{posicionEnPalabras(elegida.code)}</p>
             {elegida.sku ? (
               <>
                 <p className="mt-2">{elegida.name}</p>

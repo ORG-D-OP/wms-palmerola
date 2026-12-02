@@ -20,7 +20,7 @@ import {
 } from './actions'
 import { CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { textoCajas } from '@/lib/cajas'
-import { nombrePosicion } from '@/lib/posiciones'
+import { nombrePosicion, posicionEnPalabras } from '@/lib/posiciones'
 
 type Paso = 'buscando' | 'tomar' | 'llevar' | 'sin'
 
@@ -199,6 +199,14 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
             <p className="text-5xl tabular-nums">
               {job?.toCode ? nombrePosicion(job.toCode) : 'Elige un hueco'}
             </p>
+            {/*
+              En rack el código no basta: dice la bahía y el nivel en clave, y el `P2` del
+              final —el fondo— se le pasa a cualquiera. Y meter el pallet al frente cuando va
+              al fondo tapa el hueco de atrás para siempre.
+            */}
+            {posicionEnPalabras(job?.toCode) ? (
+              <p className="text-lg text-azul/70">{posicionEnPalabras(job?.toCode)}</p>
+            ) : null}
           </div>
 
           {job?.toCode ? (

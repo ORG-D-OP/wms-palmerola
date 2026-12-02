@@ -1,4 +1,5 @@
 import { bootDb, check } from './lib/boot-db.mjs'
+import { posicionEnPalabras } from '../lib/posiciones.ts'
 import {
   BLOQUES,
   cajas,
@@ -457,6 +458,47 @@ check(
   `los margenes contra las paredes no son pasillos (${pared
     .map(([a, b]) => `${(b - a).toFixed(2)} m`)
     .join(' y ')}, contra ${RACK.pasillo} m)`,
+)
+
+/*
+  Frente o fondo dicho en palabras. El codigo de rack acaba en `P1` o `P2` y es lo unico que
+  dice si el hueco es el de delante o el de atras; en pantalla eso se lee en una linea, y esa
+  linea sale de parsear el codigo, asi que se comprueba contra los codigos de la base.
+*/
+const deRack = [...enBase].filter((c) => /-N\d+-P\d+$/.test(c))
+const dePiso = [...enBase].filter((c) => !/-N\d+-P\d+$/.test(c))
+
+check(deRack.length > 0 && dePiso.length > 0, 'hay posiciones de rack y de piso que comparar')
+
+const malDichas = deRack.filter((code) => {
+  const partes = code.match(/-L(\d+)-B(\d+)-N(\d+)-P(\d+)$/)
+  if (!partes) return true
+  const esperado = `Bahia ${Number(partes[2])}, nivel ${Number(partes[3])}, ${
+    Number(partes[4]) === 1 ? 'al frente' : 'al fondo'
+  }`.replace('Bahia', 'Bahía')
+  return posicionEnPalabras(code) !== esperado
+})
+check(
+  malDichas.length === 0,
+  `las ${deRack.length} posiciones de rack se dicen en palabras (mal: ${malDichas
+    .slice(0, 3)
+    .join(', ')})`,
+)
+
+check(
+  dePiso.every((code) => posicionEnPalabras(code) === ''),
+  'las posiciones de piso y de anden no inventan frente ni fondo',
+)
+
+const pareja = deRack.find((c) => c.endsWith('-P1'))
+check(
+  pareja !== undefined && posicionEnPalabras(pareja).endsWith('al frente'),
+  'un P1 se dice «al frente»',
+)
+const atras = deRack.find((c) => c.endsWith('-P2'))
+check(
+  atras !== undefined && posicionEnPalabras(atras).endsWith('al fondo'),
+  'un P2 se dice «al fondo»',
 )
 
 await db.close()
