@@ -34,7 +34,10 @@ const SIN_ANDEN =
  * El acta en una línea: lo que bajó, lo que no, y lo que no cuadró.
  *
  * Es texto y no JSX porque se lee de corrido, como lo diría alguien: «Bajaron 2 de 28 pallets,
- * y 26 quedaron marcados como no llegados. Se contaron 28 cajas y la hoja decía 448.»
+ * y 26 quedaron marcados como no llegados. Se contaron 28 cajas y la hoja decía 32.»
+ *
+ * Las cajas de la hoja son las de los pallets que bajaron, no las del camión entero: lo que
+ * se reclama es lo que se contó contra lo que decía el papel de eso mismo.
  */
 function resumen(acta: Acta): string {
   const faltaron =
@@ -48,7 +51,7 @@ function resumen(acta: Acta): string {
 
   const cajas =
     acta.cajasContadas === acta.cajasHoja
-      ? ` ${plural(acta.cajasContadas, 'caja', 'cajas')}.`
+      ? ` Se contaron ${plural(acta.cajasContadas, 'caja', 'cajas')}.`
       : ` Se contaron ${acta.cajasContadas.toLocaleString('es-HN')} cajas y la hoja decía ${acta.cajasHoja.toLocaleString('es-HN')}.`
 
   return `${bajaron}${cajas}${acta.nota ? ` Razón: «${acta.nota}».` : ''}`
@@ -221,6 +224,10 @@ export function IngresoForm({
       if (!res.ok) return setError(res.error)
       setDoc(res.doc)
       setUltimo(null)
+      // El acta del camión anterior se va aquí y no al soltar el documento: cerrar suelta el
+      // documento justo después de guardarla, y borrarla ahí la haría desaparecer sola.
+      setCerrado(null)
+      setActa(null)
     })
 
   const abrirCiego = (datos: FormData) => {
