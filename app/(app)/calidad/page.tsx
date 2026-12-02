@@ -4,6 +4,7 @@ import { can } from '@/lib/auth/roles'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { plural } from '@/lib/plural'
 import { CalidadForm } from './calidad-form'
+import { fecha } from '@/lib/fechas'
 
 export const metadata = { title: 'Calidad · WMS Palmerola' }
 
@@ -100,7 +101,7 @@ export default async function CalidadPage() {
                   {f.matricula ?? 'Cajas sueltas'}
                   {` · ${plural(Number(f.qty_base ?? 0), 'unidad', 'unidades')}`}
                   {f.lot ? ` · Lote ${f.lot}` : ''}
-                  {f.expiry_date ? ` · Vence ${f.expiry_date}` : ''}
+                  {f.expiry_date ? ` · Vence ${fecha(f.expiry_date)}` : ''}
                 </span>
                 {f.nota ? <span className="text-azul/70">{f.nota}</span> : null}
                 {f.quien ? <span className="text-azul/50">Lo retuvo {f.quien}</span> : null}

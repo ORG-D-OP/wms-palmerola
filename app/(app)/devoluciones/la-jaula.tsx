@@ -6,6 +6,7 @@ import { Aviso, Logro } from '@/components/ui/feedback'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { plural } from '@/lib/plural'
 import { resolver, type Resuelta } from './actions'
+import { fecha } from '@/lib/fechas'
 
 export type EnLaJaula = {
   id: string
@@ -95,7 +96,7 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
               {plural(f.cantidad, 'unidad', 'unidades')}
               {f.porCaja > 1 ? ` · ${f.cantidad / f.porCaja} × ${f.porCaja}` : ''}
               {f.lote ? ` · Lote ${f.lote}` : ''}
-              {f.vence ? ` · Vence ${f.vence}` : ''}
+              {f.vence ? ` · Vence ${fecha(f.vence)}` : ''}
             </span>
 
             <span className="text-sm">{f.motivo}</span>
