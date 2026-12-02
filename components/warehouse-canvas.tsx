@@ -18,6 +18,7 @@ import {
   tonoOcupada,
   ubicar,
 } from '@/lib/warehouse/plano'
+import { frenteOFondo } from '@/lib/posiciones'
 import { Icon } from '@/components/ui/icon'
 
 export type Estado = 'OCUPADA' | 'APARTADA' | 'OTRO_USO'
@@ -316,20 +317,34 @@ function guiado(
   ctx.stroke()
   ctx.globalAlpha = 1
 
-  ctx.font = '500 13px Inter, system-ui, sans-serif'
+  // El rotulo lleva segunda linea en rack. En planta el frente y el fondo son dos cuadros
+  // distintos y se ilumina el que es, pero los dos se ven igual de lejos y a la misma altura:
+  // lo unico que los separa es el `P1` o el `P2` del final del codigo, que nadie lee. Quien
+  // va al fondo tiene que saberlo antes de subir, porque primero hay que bajar el de enfrente.
+  const cara = frenteOFondo(destino)
   ctx.textAlign = 'center'
-  const etiqueta = destino!
-  const anchoTexto = ctx.measureText(etiqueta).width + 12
+  ctx.textBaseline = 'middle'
+  ctx.font = '500 13px Inter, system-ui, sans-serif'
+  const anchoCodigo = ctx.measureText(destino!).width
+  ctx.font = '500 11px Inter, system-ui, sans-serif'
+  const anchoCara = cara ? ctx.measureText(cara).width : 0
+  const anchoTexto = Math.max(anchoCodigo, anchoCara) + 12
+  const altoTexto = cara ? 32 : 20
+  const arriba = y - 8 - altoTexto
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
   ctx.beginPath()
-  ctx.roundRect(centro.x - anchoTexto / 2, y - 28, anchoTexto, 20, 5)
+  ctx.roundRect(centro.x - anchoTexto / 2, arriba, anchoTexto, altoTexto, 5)
   ctx.fill()
   ctx.strokeStyle = COLOR.borde
   ctx.lineWidth = 1
   ctx.stroke()
   ctx.fillStyle = COLOR.azul
-  ctx.textBaseline = 'middle'
-  ctx.fillText(etiqueta, centro.x, y - 18)
+  ctx.font = '500 13px Inter, system-ui, sans-serif'
+  ctx.fillText(destino!, centro.x, arriba + (cara ? 11 : 10))
+  if (cara) {
+    ctx.font = '500 11px Inter, system-ui, sans-serif'
+    ctx.fillText(cara, centro.x, arriba + 23)
+  }
   ctx.restore()
 }
 
