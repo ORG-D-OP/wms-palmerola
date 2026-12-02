@@ -6,6 +6,7 @@ import { Aviso, Logro } from '@/components/ui/feedback'
 import { BOTON_SUAVE } from '@/components/ui/campos'
 import { mover, verLugar, type Cosa, type Hecho } from './actions'
 import { plural } from '@/lib/plural'
+import { fecha } from '@/lib/fechas'
 
 const cantidad = (c: Cosa) =>
   [
@@ -112,7 +113,7 @@ export function ReordenarForm() {
             <p className="text-sm text-azul/60">
               {elegida.lote ? `Lote ${elegida.lote}` : ''}
               {elegida.lote && elegida.vence ? ' · ' : ''}
-              {elegida.vence ? `Vence ${elegida.vence}` : ''}
+              {elegida.vence ? `Vence ${fecha(elegida.vence)}` : ''}
             </p>
           ) : null}
           {cosas.length > 1 ? (
