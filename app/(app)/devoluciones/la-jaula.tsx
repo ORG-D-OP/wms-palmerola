@@ -92,7 +92,7 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
             </span>
 
             <span className="text-sm text-azul/70">
-              {f.cantidad.toLocaleString('es-HN')} {plural(f.cantidad, 'unidad', 'unidades')}
+              {plural(f.cantidad, 'unidad', 'unidades')}
               {f.porCaja > 1 ? ` · ${f.cantidad / f.porCaja} × ${f.porCaja}` : ''}
               {f.lote ? ` · Lote ${f.lote}` : ''}
               {f.vence ? ` · Vence ${f.vence}` : ''}
@@ -135,8 +135,8 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
 function Hizo({ resuelta }: { resuelta: Resuelta }) {
   return (
     <Logro>
-      {resuelta.sku} {resuelta.nombre} · {resuelta.cantidad.toLocaleString('es-HN')}{' '}
-      {plural(resuelta.cantidad, 'unidad', 'unidades')} a {resuelta.a}.
+      {resuelta.sku} {resuelta.nombre} · {plural(resuelta.cantidad, 'unidad', 'unidades')} a{' '}
+      {resuelta.a}.
     </Logro>
   )
 }
