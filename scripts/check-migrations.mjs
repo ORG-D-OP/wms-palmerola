@@ -26,3 +26,33 @@ check(
   rows[0].transito === ANDENES,
   `transito: una posicion por anden (hay ${rows[0].transito})`,
 )
+
+// ---------------------------------------------------------------------------------------
+// Que todo lo que la aplicacion lee se pueda leer
+// ---------------------------------------------------------------------------------------
+
+/**
+ * Las tres que a proposito no ve nadie desde la aplicacion: dos tablas de tripas de la carga
+ * y una vista de diagnostico que se consulta desde la base. Lo que no este aqui tiene que
+ * tener su `grant select`, o la pantalla que lo lea va a ensenar una lista vacia sin decir
+ * por que: `data ?? []` deja un permiso que falta igualito que una tabla sin filas, que es
+ * como se paso lo de `en_la_jaula` en la 0137.
+ */
+const SIN_LECTURA = ['carga_huella', 'correo_autorizado', 'barcode_conflict']
+
+const { rows: mudas } = await db.query(
+  `select c.relname
+   from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relkind in ('r', 'v')
+     and not has_table_privilege('authenticated', c.oid, 'select')
+     and c.relname <> all ($1::text[])
+   order by c.relname`,
+  [SIN_LECTURA],
+)
+
+check(
+  mudas.length === 0,
+  mudas.length === 0
+    ? 'todas las tablas y vistas se pueden leer: ningun grant olvidado'
+    : `sin grant select: ${mudas.map((m) => m.relname).join(', ')}`,
+)
