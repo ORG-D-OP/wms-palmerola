@@ -379,6 +379,7 @@ export function DespachoForm({
                 if (!res.ok) return setError(res.error)
                 setCamion(res.camion)
                 setAviso(`${l.name}: ${textoCajas(cajas * l.porCaja, l.porCaja)} arriba.`)
+                setErrorEscaneo('')
                 setError('')
               })
             }
