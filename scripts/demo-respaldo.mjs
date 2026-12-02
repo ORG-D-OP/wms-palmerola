@@ -82,6 +82,59 @@ const enElRespaldo = new Set(
   ).map((r) => r.table_name),
 )
 
+/**
+ * Lo que impide devolver el respaldo, antes de empezar a devolverlo.
+ *
+ * `insert ... select *` empareja por posicion, no por nombre. Mientras las migraciones solo
+ * anadan columnas al final y con valor por defecto, un respaldo de hace dos semanas entra sin
+ * problema. Lo que no entra revienta a medio restaurar, con la mitad de las tablas ya vaciadas
+ * y un error de Postgres que no dice de donde viene. Asi que se mira antes: la lista de
+ * columnas del respaldo tiene que ser el principio de la de hoy, y lo que se anadio despues
+ * tiene que poder quedarse vacio.
+ *
+ * Queda un caso que no se ve desde aqui: una columna nueva cuyo valor por defecto no sea el
+ * neutro —un `not null default true` donde lo viejo valia falso—. Entra sin quejarse y con el
+ * valor equivocado. Eso lo cuida quien escribe la migracion.
+ */
+async function loQueImpideRevertir() {
+  const filas = await sql(`
+    select table_schema, table_name, column_name, is_nullable, column_default
+    from information_schema.columns
+    where table_schema in ('public', '${BK}')
+      and table_name in (${TABLAS.map((t) => `'${t}'`).join(',')})
+    order by table_schema, table_name, ordinal_position
+  `)
+  const columnasDe = (esquema, tabla) =>
+    filas.filter((f) => f.table_schema === esquema && f.table_name === tabla)
+
+  const quejas = []
+  for (const t of TABLAS.filter((t) => enElRespaldo.has(t))) {
+    const hoy = columnasDe('public', t)
+    const respaldo = columnasDe(BK, t)
+
+    // Basta con la primera descolocada: de ahi en adelante todas lo estan, y una lista de
+    // veinte columnas no dice nada mas que el nombre de la que se movio.
+    const i = respaldo.findIndex((c, n) => hoy[n]?.column_name !== c.column_name)
+    if (i !== -1) {
+      quejas.push(
+        `${t}: el respaldo trae ${respaldo[i].column_name} donde hoy va ` +
+          `${hoy[i]?.column_name ?? 'nada'}. Alguna migracion quito, renombro o movio una columna.`,
+      )
+      continue
+    }
+
+    for (const c of hoy.slice(respaldo.length)) {
+      if (c.is_nullable === 'NO' && c.column_default === null) {
+        quejas.push(
+          `${t}.${c.column_name}: columna nueva obligatoria y sin valor por defecto. El ` +
+            'respaldo no la trae y Postgres no tiene con que rellenarla.',
+        )
+      }
+    }
+  }
+  return quejas
+}
+
 const guardar = `
 drop schema if exists ${BK} cascade;
 create schema ${BK};
@@ -153,6 +206,16 @@ const guiones = { guardar, revertir, comparar }
 if (!guiones[orden]) {
   console.error('Usa: node scripts/demo-respaldo.mjs guardar | revertir | comparar [esquema]')
   process.exit(1)
+}
+
+if (orden === 'revertir') {
+  const quejas = await loQueImpideRevertir()
+  if (quejas.length) {
+    console.error(`El respaldo ${BK} ya no cabe en la base de hoy, asi que no se toca nada:`)
+    for (const q of quejas) console.error(`  - ${q}`)
+    console.error('\nVuelve a tomarlo con `guardar` desde un estado bueno.')
+    process.exit(1)
+  }
 }
 
 const filas = await sql(guiones[orden])
