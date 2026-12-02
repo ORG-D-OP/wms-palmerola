@@ -135,8 +135,8 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
 function Hizo({ resuelta }: { resuelta: Resuelta }) {
   return (
     <Logro>
-      {resuelta.sku} {resuelta.nombre} · {plural(resuelta.cantidad, 'unidad', 'unidades')} a{' '}
-      {resuelta.a}.
+      {resuelta.sku} {resuelta.nombre} · {plural(resuelta.cantidad, 'unidad', 'unidades')}{' '}
+      {resuelta.destino === 'DESGUACE' ? resuelta.a : `a ${resuelta.a}`}.
     </Logro>
   )
 }

@@ -146,8 +146,9 @@ const areaEquivocada = await falla(`select * from resolver_devolucion($1, $2)`, 
   alAlmacen.code,
 ])
 check(
-  areaEquivocada?.includes('es de'),
-  'y si el motivo dice picking no vale dejarlo en el almacén: lo dice y nombra las dos áreas',
+  areaEquivocada?.includes('va a picking') && areaEquivocada?.includes('es de almacén'),
+  'y si el motivo dice picking no vale dejarlo en el almacén: nombra las dos áreas como se '
+    + 'nombran, con su tilde y no con su código',
 )
 
 // La guarda de grupo, a propósito: DEV-1 no trae clase, así que es alimento, y una cara de
@@ -278,6 +279,33 @@ const noEsta = await falla(`select * from resolver_devolucion($1, $2)`, [
   caraDePicking.code,
 ])
 check(noEsta?.includes('alguien ya la movió'), 'si ya no está en la jaula no se mueve de papel')
+
+// ---------------------------------------------------------------------------------------
+// Los días se cuentan con el reloj de la bodega
+// ---------------------------------------------------------------------------------------
+
+// Las dos horas están a los dos lados de la medianoche de Honduras a propósito. Contando en
+// UTC las dos caen el mismo día o los dos el anterior —el desfase es el mismo para ambas—,
+// así que la vista diría lo mismo de las dos; con el reloj de la bodega una es de ayer y la
+// otra de hoy, corra la prueba a la hora que corra. Así salía «hace 1 día» de una devolución
+// recibida a las seis de la tarde.
+const diasDesde = async (cuando) => {
+  await db.query(
+    `update devolucion
+        set registrada_at = ((now() at time zone reloj_de_bodega())::date + $2::interval)
+                            at time zone reloj_de_bodega()
+      where id = $1`,
+    [fantasma.devolucion_id, cuando],
+  )
+  const fila = await one(`select dias from en_la_jaula where id = $1`, [fantasma.devolucion_id])
+  return Number(fila.dias)
+}
+
+check(
+  (await diasDesde('-1 day 23 hours 50 minutes')) === 1,
+  'lo de anoche lleva un día esperando',
+)
+check((await diasDesde('10 minutes')) === 0, 'y lo de esta madrugada, ninguno')
 
 check(
   (await todas(`select * from verify_ledger()`)).length === 0,
