@@ -74,7 +74,9 @@ function comoEsta(a: {
   return {
     cifra:
       plural(a.total ?? 0, 'posición', 'posiciones') +
-      ((a.ocupadas ?? 0) > 0 ? ` · ${a.ocupadas} con producto` : ' · ninguna con producto'),
+      ((a.ocupadas ?? 0) > 0
+        ? ` · ${(a.ocupadas ?? 0).toLocaleString('es-HN')} con producto`
+        : ' · ninguna con producto'),
     nota: '',
   }
 }
