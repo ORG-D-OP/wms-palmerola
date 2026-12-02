@@ -731,7 +731,10 @@ export function IngresoForm({
             ) : (
               <button
                 type="button"
-                onClick={() => setCerrandoCorto(true)}
+                onClick={() => {
+                  setError(null)
+                  setCerrandoCorto(true)
+                }}
                 disabled={pending}
                 className={BOTON_SUAVE}
               >
