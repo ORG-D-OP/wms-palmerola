@@ -340,21 +340,30 @@ export function IngresoForm({
         */}
         {delAnden.length > 0 ? (
           <section className="flex flex-col gap-2 border-t border-borde pt-5">
+            {/*
+              Sin andén escogido la lista sigue teniendo qué enseñar: el camión que llegó sin
+              aviso no tiene andén hasta que alguien lo abre, así que sale en todos. Lo que no
+              puede es ponerle nombre a un andén que no hay —ahí la pantalla se caía entera con
+              un 500— ni dejar abrirlo, porque el pallet que baje no tendría dónde quedar.
+            */}
             <span className={ETIQUETA}>
-              Camiones a medio descargar en {nombrePosicion(dock!.code)}
+              {dock
+                ? `Camiones a medio descargar en ${nombrePosicion(dock.code)}`
+                : 'Camiones a medio descargar'}
             </span>
+            {dock ? null : <p className="text-sm text-azul/60">{SIN_ANDEN}</p>}
 
             <ul className="flex flex-col divide-y divide-borde">
               {delAnden.map((a) => (
                 <li key={a.pedido}>
                   <button
                     type="button"
-                    disabled={pending}
+                    disabled={pending || !dock}
                     onClick={() => {
                       setError(null)
                       cargar(a.pedido)
                     }}
-                    className="flex w-full items-baseline gap-3 py-2 text-left"
+                    className="flex w-full items-baseline gap-3 py-2 text-left disabled:opacity-50"
                   >
                     <span className="font-mono tabular-nums">{a.pedido}</span>
                     <span className="min-w-0 flex-1 text-xs text-azul/60">
@@ -490,7 +499,7 @@ export function IngresoForm({
             </div>
             {descuadre ? (
               <p className="mt-2 text-sm text-azul/60">
-                SAP dice {doc.cajasSap!.toLocaleString('es-HN')} cajas y las etiquetas suman{' '}
+                SAP dice {(doc.cajasSap ?? 0).toLocaleString('es-HN')} cajas y las etiquetas suman{' '}
                 {doc.cajas.toLocaleString('es-HN')}. Cuenta con cuidado: manda lo que baje.
               </p>
             ) : null}

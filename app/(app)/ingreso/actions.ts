@@ -558,11 +558,12 @@ export async function recibirMixto(
   })
 
   if (error) return fallo(error)
-  if (!data?.length) return { ok: false, error: 'No se pudo registrar el pallet.' }
+  const [primera] = data ?? []
+  if (!primera) return { ok: false, error: 'No se pudo registrar el pallet.' }
 
   return {
     ok: true,
-    madre: data[0]!.madre,
+    madre: primera.madre,
     piezas: data.map((p) => ({
       lpnCode: p.lpn_code,
       locationCode: p.to_location_code,
