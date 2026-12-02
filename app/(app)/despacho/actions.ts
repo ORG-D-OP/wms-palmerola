@@ -164,24 +164,27 @@ export async function chequear(
 /**
  * Corregir la cantidad que subió: el chequeador cuenta y la hoja decía otra cosa.
  *
- * Se manda en cajas, que es como se cuenta un camión. Más de lo que bajó al andén la base no
- * lo acepta, y lo que no subió se queda en el andén cuando el camión sale.
+ * Se manda en **unidades**, ya sumadas las cajas y las sueltas. Antes iba en cajas y la base
+ * multiplicaba, y así una línea que bajó en sueltas no se podía corregir: 20 de una caja de 24
+ * no son ni una caja ni ninguna, y los decimales que harían la cuenta no cuadran (5/24 por 24
+ * no es 5). Más de lo que bajó al andén la base no lo acepta, y lo que no subió se queda en el
+ * andén cuando el camión sale.
  */
 export async function corregirCantidad(
   orderId: string,
   lineaId: string,
-  cajas: number,
+  unidades: number,
 ): Promise<{ ok: true; camion: Camion } | Fail> {
   await requirePermission('despachos:administrar')
 
-  if (!Number.isInteger(cajas) || cajas < 0) {
-    return { ok: false, error: 'Escribe cuántas cajas subieron.' }
+  if (!Number.isInteger(unidades) || unidades < 0) {
+    return { ok: false, error: 'Escribe cuánto subió: cajas y sueltas, en números enteros.' }
   }
 
   const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.rpc('corregir_chequeo', {
+  const { error } = await supabase.rpc('corregir_chequeo_en_unidades', {
     p_order_line_id: lineaId,
-    p_cajas: cajas,
+    p_unidades: unidades,
   })
   if (error) return fallo(error)
 
