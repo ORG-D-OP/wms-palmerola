@@ -82,7 +82,11 @@ async function getVarados(): Promise<Varado[]> {
   const { data } = await supabase
     .from('guardado_sin_hacer')
     .select('matricula, sku, producto, lot, expiry_date, donde, qty_base, razon, desde')
+    // El más viejo arriba, que es el que lleva más tiempo sin contarse. `desde` es el día de
+    // la bodega (0143), así que la matrícula desempata los del mismo día: sin eso el orden
+    // de dos varados del mismo día lo decide Postgres y la lista se baraja entre recargas.
     .order('desde', { ascending: true })
+    .order('matricula', { ascending: true })
 
   return (data ?? []).map((v) => ({
     matricula: v.matricula ?? '—',
