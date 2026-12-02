@@ -43,3 +43,17 @@ export const posicionEnPalabras = (code: string | null | undefined) => {
   const sitio = rack.fondo === 1 ? 'al frente' : 'al fondo'
   return `Bahía ${rack.bahia}, nivel ${rack.nivel}, ${sitio}`
 }
+
+/**
+ * «al frente» o «al fondo», sin la bahía ni el nivel.
+ *
+ * La frase entera de `posicionEnPalabras` es para la pantalla que manda a una sola posición.
+ * En una lista de quince tareas no cabe, y sin embargo es ahí donde más falta hace: quien va
+ * a sacar un pallet del fondo tiene que saberlo antes de subir, porque primero hay que bajar
+ * el de enfrente.
+ */
+export const frenteOFondo = (code: string | null | undefined) => {
+  const rack = detalleDeRack(code)
+  if (!rack) return ''
+  return rack.fondo === 1 ? 'al frente' : 'al fondo'
+}

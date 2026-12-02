@@ -14,6 +14,7 @@ import {
 } from './actions'
 import { palabra, plural } from '@/lib/plural'
 import { fecha } from '@/lib/fechas'
+import { frenteOFondo, posicionEnPalabras } from '@/lib/posiciones'
 
 export type Pendiente = {
   tarea: string
@@ -182,6 +183,7 @@ export function ContarForm({
                     <span className="text-sm text-azul/60">
                       {p.zona}
                       {p.nivel ? ` · nivel ${p.nivel}` : ''}
+                      {frenteOFondo(p.posicion) ? ` · ${frenteOFondo(p.posicion)}` : ''}
                       {p.empezado ? ' · empezada' : ''}
                     </span>
                   </button>
@@ -204,6 +206,11 @@ export function ContarForm({
           </button>
         </div>
         <p className="text-lg tabular-nums">{lineas[0]?.posicion ?? lugar}</p>
+        {posicionEnPalabras(lineas[0]?.posicion ?? lugar) ? (
+          <p className="text-sm text-azul/70">
+            {posicionEnPalabras(lineas[0]?.posicion ?? lugar)}
+          </p>
+        ) : null}
       </div>
 
       {lineas.map((l) => (
