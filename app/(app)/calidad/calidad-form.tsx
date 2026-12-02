@@ -19,6 +19,21 @@ const cantidad = (c: Cosa) =>
     .join(' y ') || 'sin cajas completas'
 
 /**
+ * La parte que sale, o nada si va el pallet entero.
+ *
+ * Los dos campos salen rellenos con todo lo que hay, para que retener el pallet entero siga
+ * siendo un solo botón. Sólo cuando alguien cambia el número se manda la cantidad, y así un
+ * redondeo de la pantalla no puede convertir un pallet entero en un parcial que deja restos.
+ */
+function laParte(datos: FormData, c: Cosa) {
+  const cajas = Number(datos.get('cajas') ?? c.cajas)
+  const sueltas = Number(datos.get('sueltas') ?? c.sueltas)
+  if (!Number.isFinite(cajas) || !Number.isFinite(sueltas)) return {}
+  if (cajas === c.cajas && sueltas === c.sueltas) return {}
+  return { cajas, sueltas }
+}
+
+/**
  * Un escaneo y una decisión.
  *
  * Se escanea lo que uno tiene delante —la posición o la matrícula— y la pantalla enseña lo que
@@ -67,6 +82,7 @@ export function CalidadForm({ motivos }: { motivos: Motivo[] }) {
         codigo,
         nota: String(datos.get('nota') ?? ''),
         pallet: pallet(),
+        ...laParte(datos, elegida),
       })
       if (!res.ok) return setError(res.error)
       setHecho(res.hecho)
@@ -94,6 +110,7 @@ export function CalidadForm({ motivos }: { motivos: Motivo[] }) {
         motivo: String(datos.get('motivo') ?? ''),
         nota: String(datos.get('nota') ?? '') || undefined,
         pallet: pallet(),
+        ...laParte(datos, elegida),
       })
       if (!res.ok) return setError(res.error)
       setHecho(res.hecho)
@@ -219,6 +236,7 @@ export function CalidadForm({ motivos }: { motivos: Motivo[] }) {
                   className={CAMPO}
                 />
               </label>
+              <Cuanto cosa={elegida} que="se quedan en calidad" />
               <button formAction={guardar} disabled={pending} className={BOTON}>
                 Retener en calidad
               </button>
@@ -258,6 +276,7 @@ export function CalidadForm({ motivos }: { motivos: Motivo[] }) {
             <span className={ETIQUETA}>Nota, si hace falta</span>
             <input name="nota" maxLength={500} className={CAMPO} />
           </label>
+          <Cuanto cosa={elegida} que="salen del inventario" />
           <div className="grid gap-3 sm:grid-cols-2">
             <button formAction={sacar} disabled={pending} className={BOTON}>
               Sí, al desguace
@@ -275,6 +294,53 @@ export function CalidadForm({ motivos }: { motivos: Motivo[] }) {
       ) : null}
 
       {error ? <Aviso>{error}</Aviso> : null}
+    </div>
+  )
+}
+
+/**
+ * Cuántas cajas de ese pallet.
+ *
+ * Viene relleno con todo lo que hay, así que quien va a retener el pallet entero no tiene que
+ * escribir nada: mira el número y le da al botón. El que sólo quiere apartar dos cajas
+ * golpeadas cambia el número, y el resto se queda donde está.
+ */
+function Cuanto({ cosa, que }: { cosa: Cosa; que: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className={ETIQUETA}>Cuántas {que}</span>
+      <div className="flex gap-2">
+        <label className="flex flex-1 flex-col gap-1">
+          <input
+            name="cajas"
+            type="number"
+            min={0}
+            step={1}
+            inputMode="numeric"
+            defaultValue={cosa.cajas}
+            required
+            className={CAMPO}
+          />
+          <span className="text-xs text-azul/60">cajas</span>
+        </label>
+        <label className="flex flex-1 flex-col gap-1">
+          <input
+            name="sueltas"
+            type="number"
+            min={0}
+            step={1}
+            inputMode="numeric"
+            defaultValue={cosa.sueltas}
+            required
+            className={CAMPO}
+          />
+          <span className="text-xs text-azul/60">sueltas</span>
+        </label>
+      </div>
+      <p className="text-sm text-azul/60">
+        Viene con todo lo que hay. Si sólo van unas cajas, cambia el número: el resto se queda
+        donde está.
+      </p>
     </div>
   )
 }
