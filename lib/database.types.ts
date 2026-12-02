@@ -5671,6 +5671,10 @@ export type Database = {
         Args: { p_cajas: number; p_pallet_code: string; p_pedido: string }
         Returns: number
       }
+      cuantas_unidades: {
+        Args: { p_cajas: number; p_product_id: string; p_sueltas: number }
+        Returns: number
+      }
       current_role_name: {
         Args: Record<PropertyKey, never>
         Returns: Database["public"]["Enums"]["user_role"]
@@ -5913,6 +5917,10 @@ export type Database = {
       }
       hoy_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
       hueco_de_calidad: { Args: { p_product_id: string }; Returns: string }
+      hueco_de_calidad_suelto: {
+        Args: { p_lot: string; p_product_id: string }
+        Returns: string
+      }
       huellas_de: {
         Args: { p_codigos: string[]; p_kind: string }
         Returns: Json
@@ -6063,7 +6071,13 @@ export type Database = {
         Returns: boolean
       }
       mandar_a_calidad: {
-        Args: { p_codigo: string; p_nota: string; p_pallet?: string }
+        Args: {
+          p_cajas?: number
+          p_codigo: string
+          p_nota: string
+          p_pallet?: string
+          p_sueltas?: number
+        }
         Returns: {
           a: string
           cantidad: number
@@ -6075,10 +6089,12 @@ export type Database = {
       }
       mandar_al_desguace: {
         Args: {
+          p_cajas?: number
           p_codigo: string
           p_motivo: string
           p_nota?: string
           p_pallet?: string
+          p_sueltas?: number
         }
         Returns: {
           cantidad: number
@@ -6248,6 +6264,7 @@ export type Database = {
           usage_name: string
         }[]
       }
+      quien_lo_anda_guardando: { Args: { p_lpn_id: string }; Returns: string }
       quitar_correo: { Args: { p_email: string }; Returns: string }
       reactivar_persona: {
         Args: { p_id: string }
