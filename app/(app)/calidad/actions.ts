@@ -48,6 +48,19 @@ const Nota = z
   .min(3, 'Escribe qué tiene ese producto: eso es lo que va a leer calidad.')
   .max(500, 'Más corto: con una línea se entiende.')
 
+/**
+ * Cuántas cajas salen, cuando no sale el pallet entero.
+ *
+ * Sin esto era todo o nada: de un pallet vienen dos cajas golpeadas y el jefe tenía que
+ * escoger entre retener mil buenas o no retener ninguna. Nulo quiere decir «todo», que es lo
+ * que manda la pantalla cuando nadie tocó los números.
+ */
+const Parte = z.coerce
+  .number({ message: 'Escribe un número.' })
+  .int('Las cajas van de una en una: escribe un número entero.')
+  .min(0, 'No puede ser menos de cero.')
+  .optional()
+
 const Motivo = z
   .string()
   .trim()
@@ -89,7 +102,13 @@ export async function verLugar(codigo: string): Promise<{ ok: true; cosas: Cosa[
   return { ok: true, cosas }
 }
 
-const Retencion = z.object({ codigo: Codigo, nota: Nota, pallet: Codigo.optional() })
+const Retencion = z.object({
+  codigo: Codigo,
+  nota: Nota,
+  pallet: Codigo.optional(),
+  cajas: Parte,
+  sueltas: Parte,
+})
 
 /** Retener: el pallet sale de su posición y se va a un espacio de calidad. */
 export async function retener(
@@ -108,6 +127,8 @@ export async function retener(
       p_codigo: parsed.data.codigo,
       p_nota: parsed.data.nota,
       p_pallet: parsed.data.pallet ?? undefined,
+      p_cajas: parsed.data.cajas ?? undefined,
+      p_sueltas: parsed.data.sueltas ?? undefined,
     })
     .single()
 
@@ -169,6 +190,8 @@ const Salida = z.object({
   motivo: Motivo,
   nota: Nota.optional(),
   pallet: Codigo.optional(),
+  cajas: Parte,
+  sueltas: Parte,
 })
 
 /** Al desguace: sale del inventario y no vuelve. */
@@ -189,6 +212,8 @@ export async function desguazar(
       p_motivo: parsed.data.motivo,
       p_nota: parsed.data.nota ?? undefined,
       p_pallet: parsed.data.pallet ?? undefined,
+      p_cajas: parsed.data.cajas ?? undefined,
+      p_sueltas: parsed.data.sueltas ?? undefined,
     })
     .single()
 

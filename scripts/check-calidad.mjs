@@ -341,6 +341,98 @@ check(
   'y la cadena del libro mayor sigue cuadrando',
 )
 
+// --- sólo unas cajas, no el pallet entero -------------------------------------------------
+
+// De un pallet vienen dos cajas golpeadas. Antes era todo o nada: retener mil buenas o ninguna.
+
+await dejar(origen.id, galleta, 'PAL-CAL-P1', 500)
+const { id: guardarParcial } = await one(
+  `insert into task (type, status, product_id, qty_base, lpn_id, lot, from_location_id,
+                     to_location_id, priority)
+   values ('PUTAWAY', 'READY', $1, 500, (select id from lpn where code = 'PAL-CAL-P1'), 'L1',
+           $2, $3, 100)
+   returning id`,
+  [galleta, origen.id, otro.id],
+)
+
+const dosCajas = await one(`select * from mandar_a_calidad($1, 'Dos cajas golpeadas', null, 2, 0)`, [
+  'PAL-CAL-P1',
+])
+check(Number(dosCajas.cantidad) === 20, 'retener dos cajas se lleva dos cajas, no el pallet')
+check(dosCajas.matricula === 'suelto', 'y llegan sueltas a calidad: la matrícula se queda en el pallet')
+check(
+  Number(
+    (await one(
+      `select qty_base from stock where lpn_id = (select id from lpn where code = 'PAL-CAL-P1')`,
+    )).qty_base,
+  ) === 480,
+  'el resto se queda en su posición, con su matrícula',
+)
+check(
+  (await one(`select status from task where id = $1`, [guardarParcial])).status === 'READY',
+  'y la tarea de guardar no se cancela: el pallet no se movió de donde estaba',
+)
+
+const otraCaja = await one(`select * from mandar_a_calidad($1, 'Otra más', null, 1, 0)`, [
+  'PAL-CAL-P1',
+])
+check(
+  otraCaja.a === dosCajas.a,
+  'las cajas sueltas del mismo producto y lote se suman al mismo espacio, no gastan otro',
+)
+check(
+  Number(
+    (await one(`select qty_base from stock where location_id = (select id from location where code = $1) and lpn_id is null`, [dosCajas.a])).qty_base,
+  ) === 30,
+  'y en ese espacio queda la suma de las dos veces',
+)
+
+const deMas = await falla(`select * from mandar_a_calidad($1, 'Todas', null, 99, 0)`, [
+  'PAL-CAL-P1',
+])
+check(deMas?.includes('no puedes retener'), 'y no se puede retener más de lo que hay encima')
+
+await db.query(`update task set status = 'IN_PROGRESS', assigned_to = $1 where id = $2`, [
+  auxiliar,
+  guardarParcial,
+])
+const enLasUnas = await falla(`select * from mandar_a_calidad($1, 'Dos', null, 2, 0)`, [
+  'PAL-CAL-P1',
+])
+check(
+  enLasUnas?.includes('lo anda guardando'),
+  'ni dos cajas de un pallet que alguien lleva en las uñas',
+)
+await db.query(`update task set status = 'READY', assigned_to = null where id = $1`, [
+  guardarParcial,
+])
+
+// Lo mismo por la otra puerta: una caja rota sale del inventario sin llevarse el pallet.
+const unaRota = await one(
+  `select * from mandar_al_desguace($1, 'MALAS_PRACTICAS', 'Caja reventada', null, 1, 0)`,
+  ['PAL-CAL-P1'],
+)
+check(Number(unaRota.cantidad) === 10, 'al desguace va la caja que se dice, no el pallet')
+check(
+  Number(
+    (await one(
+      `select qty_base from stock where lpn_id = (select id from lpn where code = 'PAL-CAL-P1')`,
+    )).qty_base,
+  ) === 460,
+  'y el pallet se queda con el resto',
+)
+
+// Y se deshace lo de esta sección: lo que sigue cuenta los espacios de calidad que quedan
+// libres, y dos cajas sueltas olvidadas ahí dentro le cambiarían la cuenta.
+await db.query(`delete from task where id = $1`, [guardarParcial])
+await db.query(
+  `delete from stock where location_id = (select id from location where code = $1)`,
+  [dosCajas.a],
+)
+await db.query(
+  `delete from stock where lpn_id = (select id from lpn where code = 'PAL-CAL-P1')`,
+)
+
 // --- los espacios llenos ------------------------------------------------------------------
 
 await dejar(origen.id, jugo, 'PAL-CAL-5', 500)
