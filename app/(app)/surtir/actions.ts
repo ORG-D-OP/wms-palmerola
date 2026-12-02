@@ -21,7 +21,11 @@ export type Pick = {
   toCode: string | null
   /** La matrícula del pallet, cuando la tarea es de un pallet concreto. */
   lpnCode: string | null
-  /** El pallet se va completo: no hay nada que contar ni caja que abrir. */
+  /**
+   * El pallet se va completo: no hay nada que contar ni caja que abrir. Y con eso se sabe de
+   * quién es la tarea —los pallets son del montacarguista y las cajas del auxiliar—, así que
+   * lo decide la base al armarla y no esta pantalla mirando el saldo.
+   */
   palletEntero: boolean
   cara: Cara | null
   /**
@@ -71,20 +75,6 @@ export async function claimPick(): Promise<
       (data.product?.packaging_level ?? []).find((n) => n.code === 'CASE')?.qty_base_units ?? 1,
     ) || 1
 
-  // Un pallet se va entero cuando la tarea pide todo lo que ese pallet tiene en esa
-  // posición. Eso cambia la pantalla: se confirma con la matrícula y no se cuenta nada.
-  let palletEntero = false
-  if (data.lpn_id && task.from_location_id) {
-    const { data: hay } = await supabase
-      .from('stock')
-      .select('qty_base')
-      .eq('location_id', task.from_location_id)
-      .eq('product_id', task.product_id ?? '')
-      .eq('lpn_id', data.lpn_id)
-      .maybeSingle()
-    palletEntero = hay ? Number(hay.qty_base) === qty : false
-  }
-
   return {
     ok: true,
     pick: {
@@ -98,7 +88,7 @@ export async function claimPick(): Promise<
       fromCode,
       toCode: data.to_location?.code ?? null,
       lpnCode: data.lpn?.code ?? null,
-      palletEntero,
+      palletEntero: task.full_pallet,
       cara: await caraDe(supabase, fromCode),
       empezada: task.status === 'IN_PROGRESS',
     },

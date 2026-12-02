@@ -21,7 +21,7 @@ import {
 import { fecha } from '@/lib/fechas'
 import { nombrePosicion, posicionEnPalabras } from '@/lib/posiciones'
 
-type Paso = 'buscando' | 'ir' | 'tomar' | 'sin'
+type Paso = 'buscando' | 'ir' | 'tomar' | 'entregar' | 'sin'
 
 /**
  * Qué hay que sacar y, sobre todo, **cuál**.
@@ -56,12 +56,23 @@ function QueSacar({ pick }: { pick: Pick }) {
 }
 
 /**
- * Surtir. Dos tareas distintas con la misma forma: llevarse un pallet completo, que es lo
- * más común, o sacar cajas de una posición de picking.
+ * Surtir. Dos oficios con dos recorridos, y la tarea no se cierra hasta que la carga está en
+ * el andén.
  *
- * El pallet entero se confirma con su matrícula y no se cuenta: romper el emplayado para
- * leer una caja y volver a emplayar es trabajo inventado. Las cajas sueltas sí se cuentan,
- * porque ahí la cantidad es el dato.
+ * **El montacarguista se lleva el pallet entero.** Va, escanea, lo lleva al andén y confirma
+ * que lo dejó. No se le pide ninguna cantidad: romper el emplayado para leer una caja y
+ * volver a emplayar es trabajo inventado. Y **el andén se lo dice desde el principio**,
+ * porque es un viaje de los dos extremos: saber a dónde va antes de agarrar el pallet es lo
+ * que decide por dónde entra al pasillo.
+ *
+ * **El auxiliar saca cajas.** Va, escanea, cuenta lo que saca —la cifra viene puesta, así que
+ * si el papel tiene razón sólo confirma—, y **entonces** se le dice a qué andén llevarlo.
+ * Antes no: con las cajas todavía en la mano, el andén es la pregunta de después.
+ *
+ * Lo que las dos comparten es el final. Antes la tarea se cerraba al teclear la cantidad, y
+ * el andén salía de recuerdo en el recibo: «fui, agarré el pallet, y ya tengo otra tarea con
+ * el pallet todavía en las uñas». Ahora el último paso es dejar la carga, y hasta que no lo
+ * confirma no cae la siguiente.
  *
  * Igual que guardar, no hay botón para pedir tarea: al entrar cae una, y al terminarla cae
  * la siguiente con el recibo de la anterior arriba.
@@ -73,10 +84,13 @@ export function PickForm() {
   const [codigo, setCodigo] = useState<string | null>(null)
   // Lo que ya tecleó, para que un rebote no se lo borre.
   const [tecleado, setTecleado] = useState<{ cajas: number; sueltas: number } | null>(null)
+  // Lo que lleva encima camino del andén. Mientras no lo deje no se registra nada: el
+  // producto sigue en su posición, que es donde está hasta que llegue.
+  const [enMano, setEnMano] = useState<{ cajas: number; sueltas: number } | null>(null)
   const [recibo, setRecibo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Por qué no hay nada: no es lo mismo que la bodega esté al día que que lo que queda esté
-  // en alturas que su equipo no alcanza, del otro lado o en otro andén.
+  // en alturas que su equipo no alcanza, del otro lado, de otro oficio o en otro andén.
   const [motivo, setMotivo] = useState('No hay nada que surtir ahora.')
   const [pending, startTransition] = useTransition()
 
@@ -87,6 +101,7 @@ export function PickForm() {
       setError(null)
       setCodigo(null)
       setTecleado(null)
+      setEnMano(null)
       const res = await claimPick()
       if (!res.ok) {
         setPaso('sin')
@@ -137,6 +152,9 @@ export function PickForm() {
    *
    * Antes se guardaba tal cual y el rebote llegaba tres pasos después, con la cantidad ya
    * escrita: el escaneo es el momento de decir «ése no es». Y el mensaje nombra lo que se leyó.
+   *
+   * Si el pallet va entero no hay nada más que preguntar: del escaneo se sale derecho al
+   * viaje al andén.
    */
   const escanearCodigo = (c: string) => {
     if (!pick) return
@@ -145,22 +163,40 @@ export function PickForm() {
       const res = await comprobarCodigo(pick.taskId, c.trim())
       if (!res.ok) return setError(res.error)
       setCodigo(c.trim())
+      if (pick.palletEntero) {
+        setEnMano(desglose(pick.qty, pick.porCaja))
+        setPaso('entregar')
+      }
     })
   }
 
-  const confirmar = (datos: FormData) => {
-    if (!pick || !codigo) return
+  /** Contadas las cajas, se le dice a qué andén llevarlas. Nada se registra todavía. */
+  const contar = (datos: FormData) => {
+    setError(null)
+    setEnMano({
+      cajas: Number(datos.get('cajas') ?? 0),
+      sueltas: Number(datos.get('sueltas') ?? 0),
+    })
+    setPaso('entregar')
+  }
+
+  /**
+   * La carga queda en el andén, y recién aquí se registra: hasta que no llega, el producto
+   * está en su posición y ahí es donde el sistema dice que está.
+   */
+  const entregar = () => {
+    if (!pick || !codigo || !enMano) return
     setError(null)
     const destino = nombrePosicion(pick.toCode)
-    const cajas = Number(datos.get('cajas') ?? 0)
-    const sueltas = Number(datos.get('sueltas') ?? 0)
     startTransition(async () => {
-      const res = await completePick(pick.taskId, codigo, cajas, sueltas)
+      const res = await completePick(pick.taskId, codigo, enMano.cajas, enMano.sueltas)
       if (!res.ok) {
         // Sin limpiar el código no hay forma de volver a escanear: la pantalla se pega. Pero
-        // lo tecleado se guarda: hacer contar dos veces las mismas cajas es trabajo inventado.
+        // lo contado se guarda: hacer contar dos veces las mismas cajas es trabajo inventado.
         setCodigo(null)
-        setTecleado({ cajas, sueltas })
+        setTecleado(enMano)
+        setEnMano(null)
+        setPaso('tomar')
         return setError(res.error)
       }
       setRecibo(
@@ -174,6 +210,7 @@ export function PickForm() {
 
   const aviso = recibo ? <Logro>{recibo}</Logro> : null
   const pedido = desglose(pick?.qty ?? 0, pick?.porCaja ?? 1)
+  const destino = nombrePosicion(pick?.toCode)
 
   if (paso === 'buscando') {
     return (
@@ -218,6 +255,16 @@ export function PickForm() {
             {posicionEnPalabras(pick?.fromCode) ? (
               <p className="text-lg text-azul/70">{posicionEnPalabras(pick?.fromCode)}</p>
             ) : null}
+            {/*
+              El viaje del pallet se dice entero desde aquí. El que va con la máquina tiene
+              que saber a dónde sale antes de agarrarlo; el que saca cajas todavía no, que
+              primero las cuenta.
+            */}
+            {pick?.palletEntero ? (
+              <p className="pt-1 text-lg">
+                y llévatelo a <span className="tabular-nums">{destino}</span>
+              </p>
+            ) : null}
           </div>
           {pick ? <QueSacar pick={pick} /> : null}
 
@@ -245,12 +292,16 @@ export function PickForm() {
             ejemplo="La cara está vacía, no es ese producto…"
           />
         </>
-      ) : (
+      ) : null}
+
+      {paso === 'tomar' ? (
         <>
-          <div className="text-center">
-            <p className="text-sm text-azul/60">Llévalo a</p>
-            <p className="text-3xl tabular-nums">{nombrePosicion(pick?.toCode)}</p>
-          </div>
+          {pick?.palletEntero ? (
+            <div className="text-center">
+              <p className="text-sm text-azul/60">Y lo llevas a</p>
+              <p className="text-3xl tabular-nums">{destino}</p>
+            </div>
+          ) : null}
 
           {!codigo ? (
             <>
@@ -272,48 +323,72 @@ export function PickForm() {
               />
             </>
           ) : (
-            <form action={confirmar} className="flex flex-col gap-4">
-              {pick?.palletEntero ? (
-                <>
-                  <input type="hidden" name="cajas" value={pedido.cajas} />
-                  <input type="hidden" name="sueltas" value={pedido.sueltas} />
-                </>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="flex flex-col gap-1.5">
-                    <span className={ETIQUETA}>Cajas que tomaste</span>
-                    <input
-                      name="cajas"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      required
-                      defaultValue={tecleado?.cajas ?? pedido.cajas}
-                      className={CAMPO}
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1.5">
-                    <span className={ETIQUETA}>Sueltas</span>
-                    <input
-                      name="sueltas"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      required
-                      defaultValue={tecleado?.sueltas ?? pedido.sueltas}
-                      disabled={(pick?.porCaja ?? 1) <= 1}
-                      className={CAMPO}
-                    />
-                  </label>
-                </div>
-              )}
+            /*
+              La cifra viene puesta con lo que pide la tarea: lo normal es que el papel tenga
+              razón, así que lo normal es un solo toque. Lo que hace falta es poder cambiarla
+              cuando no la tiene.
+            */
+            <form action={contar} className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-3">
+                <label className="flex flex-col gap-1.5">
+                  <span className={ETIQUETA}>Cajas que tomaste</span>
+                  <input
+                    name="cajas"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    required
+                    defaultValue={tecleado?.cajas ?? pedido.cajas}
+                    className={CAMPO}
+                  />
+                </label>
+                <label className="flex flex-col gap-1.5">
+                  <span className={ETIQUETA}>Sueltas</span>
+                  <input
+                    name="sueltas"
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    required
+                    defaultValue={tecleado?.sueltas ?? pedido.sueltas}
+                    disabled={(pick?.porCaja ?? 1) <= 1}
+                    className={CAMPO}
+                  />
+                </label>
+              </div>
               <button type="submit" disabled={pending} className={BOTON}>
-                {pending ? 'Guardando...' : pick?.palletEntero ? 'Me llevo el pallet' : 'Confirmar'}
+                Confirmar
               </button>
             </form>
           )}
         </>
-      )}
+      ) : null}
+
+      {paso === 'entregar' ? (
+        <>
+          <div className="text-center">
+            <p className="text-sm text-azul/60">Déjalo en</p>
+            <p className="text-5xl tabular-nums">{destino}</p>
+          </div>
+
+          <div className="rounded-xl border border-borde p-3 text-center">
+            {pick?.palletEntero
+              ? `Llevas el pallet ${pick.lpnCode ?? ''} completo.`.trim()
+              : `Llevas ${textoCajas(
+                  (enMano?.cajas ?? 0) * (pick?.porCaja ?? 1) + (enMano?.sueltas ?? 0),
+                  pick?.porCaja ?? 1,
+                )}.`}
+          </div>
+
+          {/*
+            No hay salida de «no puedo» aquí: la carga ya va con él. Devolver la tarea con el
+            pallet en las uñas dejaría al sistema diciendo que está en su posición.
+          */}
+          <button type="button" onClick={entregar} disabled={pending} className={BOTON}>
+            {pending ? 'Guardando...' : `Lo dejé en ${destino}`}
+          </button>
+        </>
+      ) : null}
 
       {error ? <Aviso>{error}</Aviso> : null}
     </div>
