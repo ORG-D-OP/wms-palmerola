@@ -19,7 +19,7 @@ import {
   type Pick,
 } from './actions'
 import { fecha } from '@/lib/fechas'
-import { nombrePosicion } from '@/lib/posiciones'
+import { nombrePosicion, posicionEnPalabras } from '@/lib/posiciones'
 
 type Paso = 'buscando' | 'ir' | 'tomar' | 'sin'
 
@@ -211,6 +211,13 @@ export function PickForm() {
           <div className="text-center">
             <p className="text-sm text-azul/60">Ve a</p>
             <p className="text-5xl tabular-nums">{nombrePosicion(pick?.fromCode)}</p>
+            {/*
+              Lo mismo que en Guardar: el `P2` del final dice que el pallet está detrás de
+              otro, y de eso depende si el viaje es uno o son dos.
+            */}
+            {posicionEnPalabras(pick?.fromCode) ? (
+              <p className="text-lg text-azul/70">{posicionEnPalabras(pick?.fromCode)}</p>
+            ) : null}
           </div>
           {pick ? <QueSacar pick={pick} /> : null}
 

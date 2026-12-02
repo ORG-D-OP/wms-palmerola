@@ -14,7 +14,7 @@ export async function caraDeCarril(
   const { data: filas } = await supabase
     .from('rack_elevacion')
     .select(
-      'code, bahia, nivel, fondo, sku, name, lot, expiry_date, lpn_code, apartada, usage_code, zone_code',
+      'code, bahia, nivel, fondo, sku, name, lot, expiry_date, lpn_code, apartada, usage_code, zone_code, bastidor',
     )
     .eq('lane_code', laneCode)
 
@@ -40,6 +40,7 @@ export async function caraDeCarril(
     niveles: Math.max(1, ...celdas.map((c) => c.nivel)),
     bahias: Math.max(1, ...celdas.map((c) => c.bahia)),
     fondos: Math.max(1, ...celdas.map((c) => c.fondo)),
+    bastidor: filas[0]?.bastidor ?? 2,
     celdas,
   }
 }
