@@ -8,8 +8,24 @@ import { Icon } from '@/components/ui/icon'
 import { nombrePosicion } from '@/lib/posiciones'
 import { logout } from '@/app/(public)/login/actions'
 
+/**
+ * La salida lleva su palabra escrita. Era un icono de puerta y nada más, con el nombre
+ * sólo en el `aria-label`: en la pantalla no había dónde leer que eso cerraba la sesión, y
+ * quien la buscaba no la encontraba. Un dibujo de puerta no dice «salir» por sí solo.
+ */
 const BOTON_SALIR =
-  'flex size-10 items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/15 hover:text-white'
+  'flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm text-white/70 transition-colors hover:bg-white/15 hover:text-white'
+
+function Salir() {
+  return (
+    <form action={logout}>
+      <button type="submit" className={BOTON_SALIR}>
+        <Icon name="logout" />
+        Salir
+      </button>
+    </form>
+  )
+}
 
 function Pastilla({ icono, children }: { icono: string; children: React.ReactNode }) {
   return (
@@ -69,11 +85,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <p className="truncate text-sm">{user.fullName}</p>
             <p className="text-xs text-white/60">{ROLE_LABELS[user.role]}</p>
           </div>
-          <form action={logout}>
-            <button type="submit" aria-label="Cerrar sesión" className={BOTON_SALIR}>
-              <Icon name="logout" />
-            </button>
-          </form>
+          <Salir />
         </div>
       </aside>
 
@@ -82,16 +94,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="flex w-full items-center gap-4 px-4 py-3">
             <Image src="/logo-dinant.png" alt="Dinant" width={96} height={27} priority />
 
-            <div className="ml-auto flex items-center gap-3">
-              <div className="hidden text-right leading-tight sm:block">
+            <div className="ml-auto flex min-w-0 items-center gap-3">
+              {/*
+                En el teléfono el nombre también: el aparato se comparte, y «Salir» sin decir
+                de quién no dice nada. Antes se escondía por debajo de `sm`, que es justo el
+                ancho de los teléfonos de la bodega.
+              */}
+              <div className="min-w-0 text-right leading-tight">
                 <p className="truncate text-sm">{user.fullName}</p>
-                <p className="text-xs text-white/60">{ROLE_LABELS[user.role]}</p>
+                <p className="truncate text-xs text-white/60">{ROLE_LABELS[user.role]}</p>
               </div>
-              <form action={logout}>
-                <button type="submit" aria-label="Cerrar sesión" className={BOTON_SALIR}>
-                  <Icon name="logout" />
-                </button>
-              </form>
+              <Salir />
             </div>
           </div>
 
