@@ -131,6 +131,14 @@ const TODOS = [
     grupo: 'inventario',
   },
   {
+    href: '/por-vencer',
+    label: 'Por vencer',
+    icon: 'hourglass_bottom',
+    permiso: 'vencimientos:ver',
+    movil: false,
+    grupo: 'inventario',
+  },
+  {
     href: '/reabastecer',
     label: 'Reabastecer',
     icon: 'moving',
