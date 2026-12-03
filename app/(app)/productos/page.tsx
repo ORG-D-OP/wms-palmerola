@@ -74,7 +74,7 @@ export default async function ProductsPage({
         </button>
       </form>
 
-      <nav className="-mx-4 flex gap-3 overflow-x-auto px-4 text-sm">
+      <nav className="desplazador -mx-4 flex gap-3 overflow-x-auto px-4 text-sm">
         {FILTROS.map((f) => (
           <Link
             key={f.clave}

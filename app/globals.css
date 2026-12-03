@@ -66,3 +66,64 @@ body {
 input[inputmode='none'] {
   caret-color: var(--celeste);
 }
+
+/*
+  El desplazador de la casa: fino, sin flechas, el carril invisible y el pulgar en un tono de
+  la marca. Lo que traía el navegador era una barra gris y ancha pegada al borde del menú.
+
+  Las dos mitades son la misma idea escrita dos veces porque ningún motor entiende las dos:
+  `::-webkit-scrollbar` y compañía es lo que leen Chrome, Edge y Safari; `scrollbar-width` y
+  `scrollbar-color`, lo que lee Firefox. Y no se pueden poner a secas las dos: desde Chrome
+  121, en cuanto `scrollbar-width` vale algo, Chrome pasa de las reglas -webkit- y pinta su
+  barra fina de siempre, con flechas. Medido en Chrome 156. Por eso las estándar van detrás
+  de una pregunta que sólo contesta que no quien no sabe de `::-webkit-scrollbar`.
+
+  En el teléfono no se ve ninguna: ahí el navegador ya la esconde sola.
+*/
+.desplazador::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+/* Las flechas de los extremos son del sistema y no las queremos. */
+.desplazador::-webkit-scrollbar-button {
+  display: none;
+}
+
+.desplazador::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.desplazador::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--azul) 30%, transparent);
+  border-radius: 999px;
+}
+
+.desplazador::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--azul) 45%, transparent);
+}
+
+/*
+  Sobre el azul del menú el pulgar tiene que ser claro, del mismo blanco translúcido que ya
+  usan ahí los enlaces. No se desvanece al dejar de usarlo: es la pista de que el menú sigue
+  hacia abajo, y una pista que sólo aparece al apuntar con el ratón no existe para quien toca
+  la pantalla.
+*/
+.desplazador-claro::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--blanco) 35%, transparent);
+}
+
+.desplazador-claro::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--blanco) 55%, transparent);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .desplazador {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--azul) 30%, transparent) transparent;
+  }
+
+  .desplazador-claro {
+    scrollbar-color: color-mix(in oklab, var(--blanco) 35%, transparent) transparent;
+  }
+}
