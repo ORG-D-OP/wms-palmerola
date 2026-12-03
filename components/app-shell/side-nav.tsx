@@ -31,7 +31,9 @@ export function SideNav({ sueltos, grupos }: { sueltos: NavItem[]; grupos: NavGr
   }
 
   return (
-    <nav className="flex-1 overflow-y-auto px-3 pb-4">
+    // El hueco del desplazador se reserva siempre: si apareciera al desbordar, la lista
+    // entera daría un salto de lado al estirar o encoger la ventana.
+    <nav className="desplazador desplazador-claro flex-1 overflow-y-auto px-3 pb-4 [scrollbar-gutter:stable]">
       <ul>{sueltos.map(enlace)}</ul>
       {grupos.map((g) => (
         <div key={g.titulo}>

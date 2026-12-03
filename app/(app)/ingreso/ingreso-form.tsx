@@ -168,7 +168,22 @@ export function IngresoForm({
   const [cerrado, setCerrado] = useState<string | null>(null)
   const [acta, setActa] = useState<Acta | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * La respuesta al escaneo va pegada al escaneo, no al final de la pantalla.
+   *
+   * Entre el campo del pedido y el aviso estaba la lista entera de camiones a medio descargar
+   * —y un andén aguanta varios abiertos a la vez—, así que un «ese pedido no existe» salía
+   * debajo de todos. En el andén eso se lee como que el escaneo no hizo nada. Igual que en
+   * Despacho, que es donde se vio primero.
+   */
+  const [errorEscaneo, setErrorEscaneo] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+
+  /** Nada de lo que falló antes sobrevive a la acción siguiente. */
+  const limpiar = () => {
+    setError(null)
+    setErrorEscaneo(null)
+  }
 
   const dock = docks.find((d) => d.id === dockId) ?? null
 
@@ -189,7 +204,7 @@ export function IngresoForm({
   const escogerAnden = (id: string) => {
     setDockId(id)
     setMovido(null)
-    setError(null)
+    limpiar()
     verAnden(docks.find((d) => d.id === id)?.code)
   }
 
@@ -197,7 +212,7 @@ export function IngresoForm({
   const soltarDocumento = () => {
     setDoc(null)
     setUltimo(null)
-    setError(null)
+    limpiar()
     verAnden(dock?.code)
   }
 
@@ -210,7 +225,7 @@ export function IngresoForm({
    */
   const pasarme = () => {
     if (!dock) return
-    setError(null)
+    limpiar()
     startTransition(async () => {
       const res = await cambiarAnden(dock.code)
       if (!res.ok) return setError(res.error)
@@ -221,7 +236,7 @@ export function IngresoForm({
   const cargar = (pedido: string) =>
     startTransition(async () => {
       const res = await buscarIngreso(pedido)
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) return setErrorEscaneo(res.error)
       setDoc(res.doc)
       setUltimo(null)
       // El acta del camión anterior se va aquí y no al soltar el documento: cerrar suelta el
@@ -231,7 +246,7 @@ export function IngresoForm({
     })
 
   const abrirCiego = (datos: FormData) => {
-    setError(null)
+    limpiar()
     startTransition(async () => {
       const res = await abrirSinAviso({
         origen: String(datos.get('origen') ?? ''),
@@ -252,7 +267,7 @@ export function IngresoForm({
    */
   const cerrarActa = (razon?: string) => {
     if (!doc) return
-    setError(null)
+    limpiar()
     startTransition(async () => {
       setCerrando(true)
       const res = await cerrarIngreso(doc.pedido, razon)
@@ -275,7 +290,7 @@ export function IngresoForm({
    */
   const corregir = (cajas: number) => {
     if (!doc || !ultimo?.palletCode) return
-    setError(null)
+    limpiar()
     startTransition(async () => {
       const res = await corregirRecibo({
         pedido: doc.pedido,
@@ -298,14 +313,14 @@ export function IngresoForm({
 
   const escanearPallet = (code: string) => {
     if (!doc || !dockId || !code.trim()) return
-    setError(null)
+    limpiar()
     startTransition(async () => {
       const res = await recibirPallet({
         pedido: doc.pedido,
         palletCode: code,
         dockLocationId: dockId,
       })
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) return setErrorEscaneo(res.error)
       setUltimo(res.recibido)
       setCorrigiendo(false)
       setDoc({
@@ -378,11 +393,12 @@ export function IngresoForm({
           label="Pedido del comprobante de carga"
           disabled={pending || !dock}
           onScan={(codigo) => {
-            setError(null)
+            limpiar()
             cargar(codigo)
           }}
           formato="pedido"
         />
+        {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
 
         <p className="text-sm text-azul/60">
           {dock
@@ -417,7 +433,7 @@ export function IngresoForm({
                     type="button"
                     disabled={pending || !dock}
                     onClick={() => {
-                      setError(null)
+                      limpiar()
                       cargar(a.pedido)
                     }}
                     className="flex w-full items-baseline gap-3 py-2 text-left disabled:opacity-50"
@@ -695,6 +711,7 @@ export function IngresoForm({
           ) : (
             <PideAnden docks={docks} value={dockId} onEscoger={escogerAnden} />
           )}
+          {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
 
           {/*
             El camión corto. Hasta aquí la pantalla sólo ofrecía «Dejarlo para después», así
@@ -739,7 +756,7 @@ export function IngresoForm({
               <button
                 type="button"
                 onClick={() => {
-                  setError(null)
+                  limpiar()
                   setCerrandoCorto(true)
                 }}
                 disabled={pending}

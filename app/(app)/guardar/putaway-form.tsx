@@ -46,6 +46,15 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const [cerrando, setCerrando] = useState(false)
   const [razon, setRazon] = useState('')
   const [error, setError] = useState<string | null>(null)
+  /**
+   * La respuesta al escaneo va pegada al escaneo, no al final de la pantalla.
+   *
+   * El aviso era el último nodo del componente, así que un «ahí no va» caía debajo del mapa,
+   * de la cara del rack y de los dos botones. Desde el montacargas eso se lee como que el
+   * escaneo no hizo nada, y lo que hace la gente entonces es volver a escanear. Igual que en
+   * Despacho, que es donde se vio primero.
+   */
+  const [errorEscaneo, setErrorEscaneo] = useState<string | null>(null)
   // Lo que acaba de pasar y salió bien. Aparte del error a propósito: devolver una tarea es
   // algo que sale bien, y salía en rojo porque compartía el mismo hueco.
   const [nota, setNota] = useState<string | null>(null)
@@ -58,6 +67,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const tomar = useCallback((aviso?: string, devuelta?: string) => {
     startTransition(async () => {
       setError(aviso ?? null)
+      setErrorEscaneo(null)
       setNota(null)
       const res = await claimPutaway()
       if (!res.ok) {
@@ -86,16 +96,17 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const escanear = (code: string) => {
     if (!job || !code.trim()) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       if (paso === 'tomar') {
         const res = await startPutaway(job.taskId, code)
-        if (!res.ok) return setError(res.error)
+        if (!res.ok) return setErrorEscaneo(res.error)
         setGuardadoEn(null)
         setPaso('llevar')
         return
       }
       const res = await completePutaway(job.taskId, code)
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) return setErrorEscaneo(res.error)
       setGuardadoEn(res.locationCode)
       tomar()
     })
@@ -104,6 +115,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const otroHueco = () => {
     if (!job) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       const res = await buscarHueco(job.taskId)
       if (!res.ok) return res.yaNoEsTuya ? tomar(res.error) : setError(res.error)
@@ -115,6 +127,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const cerrar = () => {
     if (!job) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       const res = await cerrarGuardado({ taskId: job.taskId, razon })
       if (!res.ok) return setError(res.error)
@@ -128,6 +141,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
   const devolver = (razon: string) => {
     if (!job) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       const res = await devolverGuardado({ taskId: job.taskId, razon })
       if (!res.ok) return setError(res.error)
@@ -182,6 +196,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
             <p className="text-2xl tabular-nums">{job?.lpnCode}</p>
           </div>
           <ScanInput label="Escanea la matrícula del pallet" disabled={pending} onScan={escanear} />
+          {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
           {/*
             Aquí es donde más falta hacía: en este paso el pallet puede no estar en el andén, y
             la pantalla sólo ofrecía escanear una matrícula que el operario no tiene delante.
@@ -274,6 +289,7 @@ export function PutawayForm({ puedeCerrar }: { puedeCerrar: boolean }) {
             disabled={pending}
             onScan={escanear}
           />
+          {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
 
           <NoPuedo
             pending={pending}

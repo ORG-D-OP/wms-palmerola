@@ -79,7 +79,7 @@ export function RackFace({ cara, destino }: { cara: Cara; destino?: string }) {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="overflow-x-auto pb-1">
+      <div className="desplazador overflow-x-auto pb-1">
         {/*
           El hueco entre bahías tiene que ser mucho mayor que el de dentro de la pareja. Con
           2 px fuera y 1 px dentro se leían 32 cuadros iguales en fila, y eso se entiende como
