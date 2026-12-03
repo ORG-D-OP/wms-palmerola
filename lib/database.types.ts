@@ -2680,6 +2680,7 @@ export type Database = {
           code: string
           created_at: string
           expiry_block_days: number
+          expiry_warning_days: number
           forecast_zone: string
           hand_pick_level: number
           hold_location_minutes: number
@@ -2698,6 +2699,7 @@ export type Database = {
           code: string
           created_at?: string
           expiry_block_days?: number
+          expiry_warning_days?: number
           forecast_zone?: string
           hand_pick_level?: number
           hold_location_minutes?: number
@@ -2715,6 +2717,7 @@ export type Database = {
           code?: string
           created_at?: string
           expiry_block_days?: number
+          expiry_warning_days?: number
           forecast_zone?: string
           hand_pick_level?: number
           hold_location_minutes?: number
@@ -5915,6 +5918,10 @@ export type Database = {
           sku: string
         }[]
       }
+      horizonte_de_vencimiento: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       hoy_de_bodega: { Args: Record<PropertyKey, never>; Returns: string }
       hueco_de_calidad: { Args: { p_product_id: string }; Returns: string }
       hueco_de_calidad_suelto: {
@@ -6157,6 +6164,22 @@ export type Database = {
           p_product_id: string
         }
         Returns: undefined
+      }
+      por_vencer: {
+        Args: { p_dias?: number }
+        Returns: {
+          apartadas: number
+          dias: number
+          expiry_date: string
+          lot: string
+          por_caja: number
+          posiciones: string[]
+          product_id: string
+          producto: string
+          renglones: number
+          sku: string
+          unidades: number
+        }[]
       }
       posiciones_a_contar: {
         Args: { p_area?: string; p_nivel?: number; p_zona?: string }

@@ -59,11 +59,11 @@ export default async function PorVencerPage({
 
   // Un producto por bloque, en el orden en que vienen las filas: la primera de cada uno es la
   // que antes vence, así que los productos salen ordenados por su lote más urgente.
-  const porProducto = new Map<string, typeof filas>()
+  const porProducto = new Map<string, { cabeza: (typeof filas)[number]; lotes: typeof filas }>()
   for (const f of filas) {
-    const grupo = porProducto.get(f.sku!) ?? []
-    grupo.push(f)
-    porProducto.set(f.sku!, grupo)
+    const grupo = porProducto.get(f.sku ?? '')
+    if (grupo) grupo.lotes.push(f)
+    else porProducto.set(f.sku ?? '', { cabeza: f, lotes: [f] })
   }
 
   return (
@@ -90,23 +90,23 @@ export default async function PorVencerPage({
           </p>
 
           <ul className="flex flex-col divide-y divide-borde">
-            {[...porProducto.values()].map((grupo) => (
-              <li key={grupo[0].sku} className="flex flex-col gap-2 py-3">
+            {[...porProducto.values()].map(({ cabeza, lotes }) => (
+              <li key={cabeza.sku} className="flex flex-col gap-2 py-3">
                 <div className="flex items-baseline gap-3">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate">{grupo[0].producto}</span>
-                    <span className="block text-sm text-azul/60">{grupo[0].sku}</span>
+                    <span className="block truncate">{cabeza.producto}</span>
+                    <span className="block text-sm text-azul/60">{cabeza.sku}</span>
                   </span>
                   <span className="shrink-0 text-right text-sm text-azul/60 tabular-nums">
                     {textoCajas(
-                      grupo.reduce((a, f) => a + Number(f.unidades ?? 0), 0),
-                      Number(grupo[0].por_caja || 1),
+                      lotes.reduce((a, f) => a + Number(f.unidades ?? 0), 0),
+                      Number(cabeza.por_caja || 1),
                     )}
                   </span>
                 </div>
 
                 <ul className="flex flex-col gap-1.5">
-                  {grupo.map((f) => (
+                  {lotes.map((f) => (
                     <li
                       key={`${f.lot ?? ''}-${f.expiry_date}`}
                       className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm"
