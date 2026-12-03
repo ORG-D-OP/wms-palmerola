@@ -66,6 +66,9 @@ const PERMISSIONS = {
   'areas:administrar': ['supervisor', 'admin'],
   'tareas:reasignar': ['supervisor', 'admin'],
   'kpi:ver': ['supervisor', 'admin', 'solo_lectura'],
+  // Qué se vence es una decisión de qué hacer con el lote —bajarle el precio, devolverlo,
+  // sacarlo—, no un viaje: la ve quien decide. El mismo alcance que los indicadores.
+  'vencimientos:ver': ['supervisor', 'admin', 'solo_lectura'],
   'personal:administrar': ['supervisor', 'admin'],
   'maestros:editar': ['admin'],
   // Los Excel de SAP los sube quien esta pendiente de la operacion, no solo el administrador:
