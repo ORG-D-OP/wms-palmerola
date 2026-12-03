@@ -41,8 +41,14 @@ export default async function ConteosPage() {
   await requirePermission('conteo:lanzar')
   const supabase = await createSupabaseServerClient()
 
-  const [{ data: zonas }, { data: areas }, { data: abiertos }, { data: gente }, { data: ultimos }] =
-    await Promise.all([
+  const [
+    { data: zonas },
+    { data: areas },
+    { data: abiertos },
+    { data: gente },
+    { data: ultimos },
+    { data: productos },
+  ] = await Promise.all([
       supabase.from('zone').select('code, name, kind').order('code'),
       // Sólo las áreas que tienen posiciones. El desplegable ofrecía todas, las virtuales
       // incluidas —el desguace y los contenedores—, y un conteo de un área sin una sola
@@ -56,6 +62,14 @@ export default async function ConteosPage() {
         .select('id, counted_at, persona, posicion, sku, diferencia, por_caja')
         .order('counted_at', { ascending: false })
         .limit(20),
+      // Sólo lo que hay en la bodega: mandar a contar un producto del que no queda nada no
+      // cuenta nada. El tope es el de PostgREST, que corta en mil sin decirlo; si algún día se
+      // pasa de ahí, el campo sigue aceptando un código escrito a mano y la base lo resuelve.
+      supabase
+        .from('productos_con_existencia')
+        .select('sku, producto, posiciones')
+        .order('sku')
+        .limit(1000),
     ])
 
   const porZona: Opcion[] = (zonas ?? []).map((z) => ({
@@ -82,6 +96,12 @@ export default async function ConteosPage() {
         zonas={[...porClase, ...porZona]}
         areas={(areas ?? []).map((a) => ({ valor: a.code ?? '', nombre: a.name ?? a.code ?? '' }))}
         niveles={NIVELES}
+        productos={(productos ?? []).map((p) => ({
+          // El valor es lo que queda escrito en el campo, así que lleva el código delante: es
+          // lo que la base lee para saber de qué producto se habla.
+          valor: `${p.sku} · ${p.producto}`,
+          nombre: plural(Number(p.posiciones ?? 0), 'posición', 'posiciones'),
+        }))}
       />
 
       {pendientes.length > 0 ? (

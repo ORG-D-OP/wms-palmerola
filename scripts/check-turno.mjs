@@ -728,11 +728,12 @@ await one(`select iniciar_turno(null, 'BOTH')`)
 const suyas = await one(
   `select cardinality(tareas_de('chequeador')) as al_chequeador,
           'PUTAWAY' = any(tareas_de('auxiliar')) as aux_guarda,
+          'COUNT' = any(tareas_de('chequeador')) as cheq_cuenta,
           'PICK' = any(tareas_de('montacargista')) as mc_surte`,
 )
 check(
-  Number(suyas.al_chequeador) === 0,
-  'de chequeador no le cae ninguna tarea: su trabajo es el anden, y contar es salir de ahi',
+  Number(suyas.al_chequeador) === 1 && suyas.cheq_cuenta === true,
+  'de chequeador le cae el conteo y nada mas: lo volvio a pedir asi el 3/12',
 )
 check(suyas.aux_guarda === true, 'al auxiliar le sigue cayendo todo')
 check(suyas.mc_surte === true, 'y al montacarguista tambien')
@@ -756,28 +757,33 @@ check(
 const niSurtir = await fails(`select * from claim_next_task(array['PICK']::task_type[])`)
 check(niSurtir !== null, 'tampoco la de surtir: el lee el tabulado y espera en el anden')
 
-// Pedir sin decir de que tipo tampoco le trae el viaje, y se le dice por que: devolver «no hay
-// nada» seria mentirle, porque hay de sobra y no es suyo.
-const aCiegas = await fails(`select * from claim_next_task()`)
-check(
-  aCiegas?.includes('tu trabajo es el anden') || aCiegas?.includes('tu trabajo es el andén'),
-  'y pidiendo trabajo a secas tampoco le cae el viaje de otro',
-)
-
-// El conteo si: eso estaba decidido, y es lo que puede hacer entre camion y camion.
+// El conteo si: es lo unico que hace fuera del anden, y es lo que puede hacer entre camion y
+// camion. Lo pidio el 3/12 nombrando a los tres oficios.
 const { id: porContar } = await one(
-  `insert into task (type, status, product_id, qty_base, priority, min_level)
-   values ('COUNT', 'READY', $1, 1, 900, 0) returning id`,
+  `insert into task (type, status, product_id, qty_base, priority, min_level, from_location_id)
+   values ('COUNT', 'READY', $1, 1, 900, 0, (select id from location where code = 'F2-001-01'))
+   returning id`,
   [producto],
 )
-const niContar = await fails(`select * from claim_next_task(array['COUNT']::task_type[])`)
+const siContar = await one(`select * from claim_next_task(array['COUNT']::task_type[])`)
 check(
-  niContar !== null,
-  'ni el conteo: contar es irse a una posicion de racks, y el no sale del anden',
+  siContar.id === porContar,
+  'el conteo si le cae: es lo unico que hace fuera del anden',
 )
+await db.query(
+  `update task set status = 'READY', assigned_to = null, assigned_at = null where id = $1`,
+  [porContar],
+)
+
+// Pedir sin decir de que tipo le trae el conteo y nada mas: el viaje de otro no.
+const aCiegas = await one(`select * from claim_next_task()`)
 check(
-  (await one(`select status from task where id = $1`, [porContar])).status === 'READY',
-  'y la tarea de conteo queda libre para el que si puede caminar',
+  aCiegas.type === 'COUNT',
+  'y pidiendo trabajo a secas le cae el conteo, no el viaje de otro',
+)
+await db.query(
+  `update task set status = 'READY', assigned_to = null, assigned_at = null where id = $1`,
+  [porContar],
 )
 
 // Y el chequeador de rango que hoy baja a ayudar de auxiliar guarda pallets como todos: lo que
@@ -1200,7 +1206,7 @@ const devuelveALaCola = () =>
     [vueltaTarea],
   )
 
-// 1. Un chequeador parado en el mismo anden. `tareas_de('chequeador')` es un array vacio.
+// 1. Un chequeador parado en el mismo anden. A el solo le caen conteos, no guardados.
 const { id: qCheq } = await one(
   `insert into auth.users (email) values ('cheq-anden@ejemplo.test') returning id`,
 )

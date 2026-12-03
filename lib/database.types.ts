@@ -3912,14 +3912,28 @@ export type Database = {
       conteos_pendientes: {
         Row: {
           assigned_to: string | null
+          carril: string | null
           created_at: string | null
           location_id: string | null
           nivel: number | null
           pick_sequence: number | null
           posicion: string | null
+          producto: string | null
+          sku: string | null
           status: Database["public"]["Enums"]["task_status"] | null
           task_id: string | null
+          vueltas: number | null
           zona: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      productos_con_existencia: {
+        Row: {
+          posiciones: number | null
+          producto: string | null
+          product_id: string | null
+          sku: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -5447,6 +5461,40 @@ export type Database = {
         Args: { p_filas: Json; p_huellas?: Json }
         Returns: Json
       }
+      empezar_conteo: {
+        Args: { p_task_id: string }
+        Returns: {
+          assigned_at: string | null
+          assigned_to: string | null
+          closed_reason: string | null
+          completed_at: string | null
+          created_at: string
+          expiry_date: string | null
+          flow: string | null
+          from_location_id: string | null
+          full_pallet: boolean
+          id: string
+          lot: string | null
+          lpn_id: string | null
+          min_level: number | null
+          packaging_level_id: string | null
+          priority: number
+          product_id: string | null
+          qty_base: number | null
+          started_at: string | null
+          status: Database["public"]["Enums"]["task_status"]
+          to_location_id: string | null
+          type: Database["public"]["Enums"]["task_type"]
+          wave_id: string | null
+          zone_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "task"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       cerrar_conteo: {
         Args: { p_task_id: string }
         Returns: {
@@ -5796,6 +5844,16 @@ export type Database = {
           vence: string
         }[]
       }
+      alcanza_el_conteo: {
+        Args: {
+          p_alcance: number
+          p_minimo: number
+          p_nivel: number
+          p_rol: Database["public"]["Enums"]["user_role"]
+        }
+        Returns: boolean
+      }
+      producto_por_texto: { Args: { p_texto: string }; Returns: string }
       es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
       es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
       es_de_la_maquina: {
@@ -6016,8 +6074,9 @@ export type Database = {
         }[]
       }
       lanzar_conteo: {
-        Args: { p_area?: string; p_nivel?: number; p_zona?: string }
+        Args: { p_area?: string; p_nivel?: number; p_producto?: string; p_zona?: string }
         Returns: {
+          en_cola: number
           personas: number
           repartidas: number
           tareas: number
@@ -6182,11 +6241,13 @@ export type Database = {
         }[]
       }
       posiciones_a_contar: {
-        Args: { p_area?: string; p_nivel?: number; p_zona?: string }
+        Args: { p_area?: string; p_nivel?: number; p_producto?: string; p_zona?: string }
         Returns: {
+          lane_id: string
           location_id: string
           nivel: number
           paso: number
+          tramo: number
           zone_id: string
         }[]
       }

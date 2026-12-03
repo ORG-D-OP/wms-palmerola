@@ -3,9 +3,12 @@
 import { useState, useTransition } from 'react'
 import { ScanInput } from '@/components/ui/scan-input'
 import { Aviso, Logro } from '@/components/ui/feedback'
+import { NoPuedo } from '@/components/ui/no-puedo'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import {
   cerrarConteo,
+  devolverConteo,
+  empezarConteo,
   recontar,
   tomarConteo,
   verLugar,
@@ -21,6 +24,10 @@ export type Pendiente = {
   posicion: string
   zona: string
   nivel: number | null
+  carril: string | null
+  /** El producto del conteo, cuando el jefe mandó a contar uno. En nulo se cuenta lo que haya. */
+  sku: string | null
+  producto: string | null
   /** Ya la abrió alguna vez: es donde se quedó. */
   empezado: boolean
 }
@@ -36,12 +43,33 @@ const cantidad = (cajas: number, sueltas: number) => {
     : enCajas
 }
 
+/** De dónde a dónde: la zona, el nivel y por qué carril se entra. */
+const comoLlegar = (p: Pendiente) =>
+  [
+    p.zona,
+    p.nivel ? `nivel ${p.nivel}` : null,
+    p.carril,
+    frenteOFondo(p.posicion) || null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
+/** La clave de una línea dentro de la posición: el pallet, o el producto si está suelto. */
+const claveDe = (l: Linea) => `${l.pallet ?? 'suelto'}-${l.sku}`
+
 /**
  * Contar lo que de verdad hay.
  *
- * Es el día a día, no un proceso aparte: el que va a sacar algo y ve que hay menos lo corrige
- * ahí mismo. Por eso, cuando baja la cantidad, la pantalla termina diciendo de dónde sacar lo
- * que falta: sin eso, el que estaba surtiendo se queda a medias.
+ * Son dos oficios en la misma pantalla. El **día a día** —alguien va a sacar algo y ve que hay
+ * menos— lo hace el jefe de bodega escaneando el lugar, y por eso, cuando baja la cantidad, la
+ * pantalla termina diciendo de dónde sacar lo que falta: sin eso, el que estaba surtiendo se
+ * queda a medias.
+ *
+ * El **conteo cíclico** es una lista: la pantalla dice a dónde ir, la persona va y **escanea la
+ * posición o el pallet** —no se abre a dedo desde la lista: contar sin estar delante no es
+ * contar—, confirma o corrige lo que hay, y en cuanto la posición queda contada sale la
+ * siguiente dirección. Si no puede con una, la suelta con su motivo y vuelve a la cola para
+ * otro, igual que en Guardar y en Surtir.
  *
  * El campo de las cajas lo arma `Cuenta`, que es donde se decide si nace lleno o vacío.
  */
@@ -58,27 +86,57 @@ export function ContarForm({
   const [lugar, setLugar] = useState<string | null>(null)
   const [lineas, setLineas] = useState<Linea[]>([])
   const [tarea, setTarea] = useState<string | null>(null)
+  const [hechas, setHechas] = useState<string[]>([])
   const [resultado, setResultado] = useState<Resultado | null>(null)
+  const [siguiente, setSiguiente] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, empezar] = useTransition()
+
+  const proxima = pendientes[0]
 
   const limpiar = () => {
     setLugar(null)
     setLineas([])
     setTarea(null)
+    setHechas([])
     setError(null)
+  }
+
+  /** La dirección que sigue en el recorrido, sin contar la que se acaba de cerrar. */
+  const dondeSigue = (cerrada: string | null) => {
+    const otra = pendientes.find((p) => p.tarea !== cerrada)
+    return otra ? `Ahora ve a ${otra.posicion} · ${comoLlegar(otra)}.` : null
   }
 
   const abrir = (codigo: string, deTarea?: string) => {
     if (!codigo.trim()) return
     setError(null)
     setResultado(null)
+    setSiguiente(null)
     empezar(async () => {
       const res = await verLugar(codigo)
       if (!res.ok) return setError(res.error)
-      setLugar(codigo.trim().toUpperCase())
+
+      const donde = res.lineas[0]?.posicion || codigo.trim().toUpperCase()
+      const mia = deTarea ?? pendientes.find((p) => p.posicion === donde)?.tarea ?? null
+
+      // Un escaneo que no es de su lista: o es el jefe corrigiendo el día a día, o se equivocó
+      // de posición. Decírselo aquí le ahorra contar algo que no le tocaba.
+      if (!mia && !puedeAjustar) {
+        return setError(
+          `${donde} no está en tu lista. Escanea la posición que te toca, o avísale al jefe de bodega.`,
+        )
+      }
+
+      if (mia) {
+        const abierta = await empezarConteo(mia)
+        if (!abierta.ok) return setError(abierta.error)
+      }
+
+      setLugar(donde)
       setLineas(res.lineas)
-      setTarea(deTarea ?? null)
+      setTarea(mia)
+      setHechas([])
     })
   }
 
@@ -96,11 +154,24 @@ export function ContarForm({
       })
       if (!res.ok) return setError(res.error)
       setResultado(res.resultado)
-      if (!tarea) limpiar()
-      else {
-        const quedan = await verLugar(linea.pallet ?? lugar)
-        if (quedan.ok) setLineas(quedan.lineas)
+
+      if (!tarea) return limpiar()
+
+      const yaHechas = [...hechas, claveDe(linea)]
+      const quedan = await verLugar(linea.pallet ?? lugar)
+      const faltan = quedan.ok ? quedan.lineas.filter((l) => !yaHechas.includes(claveDe(l))) : []
+
+      // Contada la última línea de la posición se cierra sola y sale la siguiente dirección:
+      // «la persona confirma la cantidad y luego le sale la otra dirección».
+      if (faltan.length === 0) {
+        const cerrada = await cerrarConteo(tarea)
+        if (!cerrada.ok) return setError(cerrada.error)
+        setSiguiente(dondeSigue(tarea))
+        return limpiar()
       }
+
+      setHechas(yaHechas)
+      if (quedan.ok) setLineas(quedan.lineas)
     })
   }
 
@@ -114,40 +185,68 @@ export function ContarForm({
     })
   }
 
-  const terminar = () => {
-    if (!tarea) return
+  const soltar = (cual: string) => (razon: string) => {
+    setError(null)
     empezar(async () => {
-      const res = await cerrarConteo(tarea)
+      const res = await devolverConteo(cual, razon)
       if (!res.ok) return setError(res.error)
-      limpiar()
       setResultado(null)
+      setSiguiente(dondeSigue(cual))
+      limpiar()
     })
   }
 
   if (!lugar) {
     return (
       <div className="flex flex-col gap-5">
-        {puedeAjustar ? (
+        {proxima ? (
+          <section className="flex flex-col gap-3 rounded-2xl bg-azul-08 p-4">
+            <div className="flex flex-col gap-0.5">
+              <span className={ETIQUETA}>A dónde ir</span>
+              <p className="text-3xl tabular-nums">{proxima.posicion}</p>
+              <p className="text-sm text-azul/70">{comoLlegar(proxima)}</p>
+              <p className="text-sm text-azul/70">
+                {proxima.sku
+                  ? `Cuenta ${proxima.sku} ${proxima.producto ?? ''}`.trim()
+                  : 'Cuenta todo lo que encuentres ahí.'}
+                {proxima.empezado ? ' Es donde te quedaste.' : ''}
+              </p>
+            </div>
+            <ScanInput
+              label="Escanea la posición o el pallet"
+              disabled={pending}
+              onScan={(c) => abrir(c)}
+            />
+            <NoPuedo
+              pending={pending}
+              devolver={soltar(proxima.tarea)}
+              que="posición"
+              ejemplo="No se puede llegar, el pasillo está cerrado…"
+            />
+          </section>
+        ) : null}
+
+        {!proxima && puedeAjustar ? (
           <div className="flex flex-col gap-3">
             <ScanInput label="Escanea el lugar" disabled={pending} onScan={(c) => abrir(c)} />
             <p className="text-sm text-azul/60">
               La posición, o la matrícula del pallet. El sistema te dice lo que cree que hay y
               tú lo corriges. Lo que te caiga de tarea se cuenta a ciegas.
             </p>
-            {resultado ? <Resumen resultado={resultado} /> : null}
-            {error ? <Aviso>{error}</Aviso> : null}
           </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <p className="text-sm text-azul/60">
-              Aquí sale lo que te toque contar. Cambiar la cantidad de una posición sin que
-              nadie lo haya mandado lo hace el jefe de bodega: si ves que hay menos de lo que
-              dice el sistema, avísale.
-            </p>
-            {resultado ? <Resumen resultado={resultado} /> : null}
-            {error ? <Aviso>{error}</Aviso> : null}
-          </div>
-        )}
+        ) : null}
+
+        {!proxima && !puedeAjustar ? (
+          <p className="text-sm text-azul/60">
+            Aquí sale lo que te toque contar. Cambiar la cantidad de una posición sin que nadie
+            lo haya mandado lo hace el jefe de bodega: si ves que hay menos de lo que dice el
+            sistema, avísale.
+          </p>
+        ) : null}
+
+        {siguiente ? <Logro>{siguiente}</Logro> : null}
+        {resultado ? <Resumen resultado={resultado} /> : null}
+        {error ? <Aviso>{error}</Aviso> : null}
 
         {pendientes.length === 0 && cola > 0 ? (
           <section className="flex flex-col gap-2 rounded-2xl bg-azul-08 p-4">
@@ -160,33 +259,17 @@ export function ContarForm({
           </section>
         ) : null}
 
-        {!puedeAjustar && pendientes.length === 0 && cola === 0 ? (
-          <p className="text-sm text-azul/60">No tienes nada que contar ahora mismo.</p>
-        ) : null}
-
-        {pendientes.length > 0 ? (
+        {pendientes.length > 1 ? (
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-azul/60">
-              Tu conteo: {plural(pendientes.length, 'posición', 'posiciones')}, en orden de
-              recorrido
+              Después, en orden de recorrido:{' '}
+              {plural(pendientes.length - 1, 'posición', 'posiciones')}
             </h2>
-            <ul className="flex flex-col gap-2">
-              {pendientes.map((p) => (
-                <li key={p.tarea}>
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={() => abrir(p.posicion, p.tarea)}
-                    className={`${BOTON_SUAVE} h-auto flex-col items-start gap-0.5 px-4 py-3 text-left`}
-                  >
-                    <span className="text-base tabular-nums">{p.posicion}</span>
-                    <span className="text-sm text-azul/60">
-                      {p.zona}
-                      {p.nivel ? ` · nivel ${p.nivel}` : ''}
-                      {frenteOFondo(p.posicion) ? ` · ${frenteOFondo(p.posicion)}` : ''}
-                      {p.empezado ? ' · empezada' : ''}
-                    </span>
-                  </button>
+            <ul className="flex flex-col divide-y divide-borde text-sm">
+              {pendientes.slice(1).map((p) => (
+                <li key={p.tarea} className="flex items-baseline justify-between gap-3 py-2">
+                  <span className="shrink-0 tabular-nums">{p.posicion}</span>
+                  <span className="min-w-0 truncate text-azul/60">{comoLlegar(p)}</span>
                 </li>
               ))}
             </ul>
@@ -215,9 +298,10 @@ export function ContarForm({
 
       {lineas.map((l) => (
         <Cuenta
-          key={`${l.pallet ?? 'suelto'}-${l.sku}`}
+          key={claveDe(l)}
           linea={l}
           deTarea={tarea !== null}
+          hecha={hechas.includes(claveDe(l))}
           pending={pending}
           onGuardar={contar(l)}
         />
@@ -227,9 +311,12 @@ export function ContarForm({
       {error ? <Aviso>{error}</Aviso> : null}
 
       {tarea ? (
-        <button type="button" onClick={terminar} disabled={pending} className={BOTON_SUAVE}>
-          Listo aquí, siguiente
-        </button>
+        <NoPuedo
+          pending={pending}
+          devolver={soltar(tarea)}
+          que="posición"
+          ejemplo="No se puede llegar, el pasillo está cerrado…"
+        />
       ) : null}
     </div>
   )
@@ -252,11 +339,14 @@ export function ContarForm({
 function Cuenta({
   linea,
   deTarea,
+  hecha,
   pending,
   onGuardar,
 }: {
   linea: Linea
   deTarea: boolean
+  /** Ya se contó en esta visita. Una posición con dos pallets se cuenta pallet por pallet. */
+  hecha: boolean
   pending: boolean
   onGuardar: (datos: FormData) => void
 }) {
@@ -275,7 +365,11 @@ function Cuenta({
         </p>
         <p className="text-sm text-azul/70">
           {linea.pallet ? `${linea.pallet} · ` : 'Sin pallet · '}
-          {deTarea ? 'cuenta lo que hay' : `el sistema dice ${cantidad(linea.cajas, linea.sueltas)}`}
+          {hecha
+            ? 'ya contado'
+            : deTarea
+              ? 'cuenta lo que hay'
+              : `el sistema dice ${cantidad(linea.cajas, linea.sueltas)}`}
         </p>
         {linea.lote || linea.vence ? (
           <p className="text-sm text-azul/60">
@@ -323,7 +417,7 @@ function Cuenta({
         </label>
       ) : null}
       <button formAction={onGuardar} disabled={pending} className={BOTON}>
-        Guardar la cuenta
+        {hecha ? 'Volver a guardar la cuenta' : 'Guardar la cuenta'}
       </button>
     </form>
   )
