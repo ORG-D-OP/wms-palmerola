@@ -31,8 +31,11 @@ const nextConfig: NextConfig = {
   // `forbidden()` y su pantalla `app/forbidden.tsx`. Sin esto, un permiso negado sale por
   // `error.tsx` con un 500 y un numero de diez cifras, que es el fallo 108.
   experimental: { authInterrupts: true },
-  // Todo vive detras del login y depende del usuario: no hay nada que prerenderizar.
-  // cacheComponents obligaria a envolver cada pagina en Suspense sin ganar nada.
+  // Todo vive detras del login y depende del usuario: no hay nada que prerenderizar, y nada
+  // se guarda en cache a proposito —una tarea o una existencia viejas en un WMS no son
+  // lentitud, son un fallo—. Aqui decia que envolver las paginas en Suspense no ganaba nada:
+  // si gana. Lo gana `app/(app)/loading.tsx`, que es lo que hace que el clic avise en el acto
+  // en vez de dejar la pantalla anterior quieta medio segundo. Eso no necesita cacheComponents.
   cacheComponents: false,
   poweredByHeader: false,
   turbopack: {
