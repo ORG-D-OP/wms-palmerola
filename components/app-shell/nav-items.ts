@@ -117,7 +117,10 @@ const TODOS = [
     permiso: 'conteo:ejecutar',
     movil: false,
     grupo: 'inventario',
-    viaje: true,
+    // Sin `viaje`: contar es lo único que el chequeador hace fuera del andén, y lo volvió a
+    // pedir así el 3/12 —«lanza las tareas a los auxiliares y montacarguistas y
+    // chequeadores»—. Si la pantalla se le esconde, la tarea que le repartieron no la ve
+    // nadie.
   },
   {
     href: '/calidad',

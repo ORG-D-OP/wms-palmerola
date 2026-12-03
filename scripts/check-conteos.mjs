@@ -643,3 +643,339 @@ const conRazon = await fails(
   [producto],
 )
 check(conRazon === null, 'y con razon escrita entra')
+
+// ---------------------------------------------------------------------------------------
+// Mandar a contar un solo producto
+// ---------------------------------------------------------------------------------------
+
+await como(jefe)
+await db.query(`delete from task where type = 'COUNT'`)
+
+const { id: jabon } = await one(
+  `insert into product (sku, name, base_uom) values ('J-1', 'Jabon en polvo Blanco', 'ST')
+   returning id`,
+)
+await one(
+  `insert into packaging_level (product_id, code, qty_base_units) values ($1, 'CASE', 12)
+   returning id`,
+  [jabon],
+)
+await one(
+  `insert into product (sku, name, base_uom) values ('J-2', 'Jabon en barra Azul', 'ST')
+   returning id`,
+)
+
+// Tres posiciones de F5 con jabon y dos con galleta. El conteo del jabon tiene que traer tres.
+const deF5 = await todas(
+  `select l.id, l.code from location l
+   join lane la on la.id = l.lane_id join zone z on z.id = la.zone_id
+   where z.code = 'F5' and l.retired_at is null
+   order by l.pick_sequence limit 5`,
+)
+for (const [i, p] of deF5.entries()) {
+  await one(
+    `select post_movement('RECEIPT'::movement_type, $1::uuid, 240::numeric, null, $2::uuid, null,
+       'LJ'::text, '2027-08-31'::date)`,
+    [i < 3 ? jabon : producto, p.id],
+  )
+}
+
+const delJabon = await todas(`select * from posiciones_a_contar(null, null, null, 'J-1')`)
+check(delJabon.length === 3, 'el filtro por producto trae solo las posiciones de ese producto')
+
+const porNombre = await todas(
+  `select * from posiciones_a_contar(null, null, null, 'Jabon en polvo')`,
+)
+check(porNombre.length === 3, 'y se puede escoger por nombre cuando no hay dudas')
+
+const aMedias = await fails(`select * from posiciones_a_contar(null, null, null, 'Jabon')`)
+check(
+  aMedias?.includes('Hay 2 productos'),
+  'un nombre que vale para dos productos se contesta pidiendo el codigo',
+)
+
+const inventado = await fails(`select * from posiciones_a_contar(null, null, null, 'ZZZ-999')`)
+check(inventado?.includes('No hay ningún producto'), 'y un producto inventado se rechaza')
+
+// El codigo de barras no sirve para escoger: en el maestro hay 81 repetidos. Manda el SKU.
+await db.query(
+  `insert into barcode (packaging_level_id, code, symbology, is_primary)
+   select id, '7500000000009', 'EAN13', false from packaging_level
+   where product_id = $1 and code = 'CASE'`,
+  [jabon],
+)
+const porBarras = await fails(
+  `select * from posiciones_a_contar(null, null, null, '7500000000009')`,
+)
+check(porBarras?.includes('No hay ningún producto'), 'el codigo de barras no escoge producto')
+
+// Y se combina con los demas filtros: el jabon, pero solo el de F5.
+const { id: otraZona } = await one(
+  `select l.id from location l join lane la on la.id = l.lane_id join zone z on z.id = la.zone_id
+   where z.code = 'F7' and l.retired_at is null order by l.pick_sequence limit 1`,
+)
+await one(
+  `select post_movement('RECEIPT'::movement_type, $1::uuid, 240::numeric, null, $2::uuid, null,
+     'LJ'::text, '2027-08-31'::date)`,
+  [jabon, otraZona],
+)
+const jabonEnTodas = await todas(`select * from posiciones_a_contar(null, null, null, 'J-1')`)
+check(jabonEnTodas.length === 4, 'el jabon esta ahora en cuatro posiciones')
+const jabonEnF5 = await todas(`select * from posiciones_a_contar('f5', null, null, 'J-1')`)
+check(jabonEnF5.length === 3, 'y el filtro por producto se combina con el de zona')
+
+const lanzado = await one(`select * from lanzar_conteo('f5', null, null, 'J-1')`)
+check(Number(lanzado.tareas) === 3, 'lanzar el conteo de un producto arma sus tres tareas')
+const conProducto = await one(
+  `select count(*)::int as n from task t where t.type = 'COUNT' and t.product_id = $1`,
+  [jabon],
+)
+check(
+  conProducto.n === 3,
+  'y la tarea lleva el producto, para que la pantalla diga que se va a contar',
+)
+const quedaFuera = await one(
+  `select count(*)::int as n from task t where t.type = 'COUNT' and t.from_location_id = $1`,
+  [otraZona],
+)
+check(quedaFuera.n === 0, 'la posicion del mismo producto en otra zona no entra')
+
+// ---------------------------------------------------------------------------------------
+// Que a nadie le toque el doble, y que la lista sea un camino y no un zigzag
+// ---------------------------------------------------------------------------------------
+
+await db.query(`delete from task where type = 'COUNT'`)
+await db.query(`delete from shift_assignment`)
+
+// Una zona entera con existencia, que es el tamano de un conteo de verdad.
+await one(
+  `select count(*) from (
+     select post_movement('RECEIPT'::movement_type, $1::uuid, 240::numeric, null, l.id, null,
+       'LR'::text, '2027-10-31'::date)
+     from location l join lane la on la.id = l.lane_id join zone z on z.id = la.zone_id
+     where z.code = 'F6' and l.retired_at is null
+   ) x`,
+  [producto],
+)
+
+const { id: tercero } = await one(
+  `insert into auth.users (email) values ('aux3@ejemplo.test') returning id`,
+)
+await db.query(
+  `update profile set is_active = true, approved_at = now(), role = 'chequeador'
+   where id = '${tercero}'`,
+)
+for (const quien of [auxiliar, otro, tercero]) {
+  await como(quien)
+  await db.query(`select iniciar_turno()`)
+}
+
+await como(jefe)
+const enF6 = await one(`select * from lanzar_conteo('f6')`)
+check(Number(enF6.personas) === 3, 'el conteo de una zona se reparte entre los tres que trabajan')
+check(Number(enF6.repartidas) === Number(enF6.tareas), 'y no deja ninguna posicion sin dueno')
+
+const carga = await todas(
+  `select assigned_to, count(*)::int as n, min(pick_sequence) as desde, max(pick_sequence) as hasta,
+          count(distinct carril)::int as carriles
+   from conteos_pendientes group by assigned_to order by min(pick_sequence)`,
+)
+const cuantas = carga.map((c) => c.n)
+const justo = Number(enF6.tareas) / carga.length
+console.log(
+  `      reparto de ${enF6.tareas} posiciones entre ${carga.length}: ${cuantas.join(', ')} ` +
+    `(lo parejo serian ${justo.toFixed(1)})`,
+)
+check(
+  Math.max(...cuantas) <= justo * 1.5,
+  'nadie se lleva mas de una vez y media lo que le tocaria: nada de trabajar el doble',
+)
+check(Math.min(...cuantas) > 0, 'y nadie se queda sin nada que contar')
+
+// Tramos seguidos: los rangos del recorrido de cada quien no se pisan.
+const seguidos = carga.every((c, i) => i === 0 || Number(c.desde) > Number(carga[i - 1].hasta))
+check(seguidos, 'a cada quien le toca un trozo seguido del recorrido, no posiciones salteadas')
+
+// Y el carril entero es de uno solo: a un carril se entra por su cara, y dos personas en el
+// mismo carril son dos viajes a la misma boca.
+const compartidos = await one(
+  `select count(*)::int as n from (
+     select carril from conteos_pendientes group by carril having count(distinct assigned_to) > 1
+   ) x`,
+)
+check(compartidos.n === 0, 'ningun carril se parte entre dos personas')
+
+// Lo de antes, para medir: el corte viejo repartia por numero de orden, cayera donde cayera.
+const enOrden = await todas(
+  `select assigned_to, carril, pick_sequence from conteos_pendientes
+   order by pick_sequence nulls last, posicion`,
+)
+const carrilesAntes = new Set()
+const carrilesAhora = new Set()
+enOrden.forEach((p, i) => {
+  carrilesAntes.add(`${1 + Math.floor((i * carga.length) / enOrden.length)}-${p.carril}`)
+  carrilesAhora.add(`${p.assigned_to}-${p.carril}`)
+})
+console.log(
+  `      entradas a carril: ${carrilesAhora.size} ahora, ${carrilesAntes.size} con el corte de antes ` +
+    `(${new Set(enOrden.map((p) => p.carril)).size} carriles)`,
+)
+check(
+  carrilesAhora.size <= carrilesAntes.size,
+  'y se entra a menos carriles que con el corte de antes: menos viajes a la misma boca',
+)
+
+// ---------------------------------------------------------------------------------------
+// Contar es trabajo de los tres oficios, y el de rack no se gasta en el piso
+// ---------------------------------------------------------------------------------------
+
+const delChequeador = await one(
+  `select count(*)::int as n from conteos_pendientes where assigned_to = $1`,
+  [tercero],
+)
+check(delChequeador.n > 0, 'al chequeador tambien le caen conteos: lo pidio asi el 3/12')
+
+const suyas = await one(`select 'COUNT' = any (tareas_de('chequeador')) as si`)
+check(suyas.si === true, 'y la cola piensa lo mismo que el reparto: COUNT es tarea suya')
+
+// El conteo que mezcla piso y rack en una sola tirada. Antes `lanzar_conteo` sacaba el nivel
+// mas alto de todo el conteo y solo repartia entre quien alcanzaba ese nivel: el de a pie se
+// quedaba sin una sola posicion, teniendo el piso delante.
+await db.query(`delete from task where type = 'COUNT'`)
+await db.query(`delete from shift_assignment`)
+
+const racks = await todas(
+  `select l.id from location l join lane la on la.id = l.lane_id join zone z on z.id = la.zone_id
+   where z.code = 'R-SNK' and l.level = 2 and l.retired_at is null
+   order by l.pick_sequence limit 4`,
+)
+for (const r of racks) {
+  await one(
+    `select post_movement('RECEIPT'::movement_type, $1::uuid, 240::numeric, null, $2::uuid, null,
+       'LA'::text, '2027-11-30'::date)`,
+    [jabon, r.id],
+  )
+}
+
+const { id: deRackId } = await one(
+  `insert into auth.users (email) values ('rack@ejemplo.test') returning id`,
+)
+await db.query(
+  `update profile set is_active = true, approved_at = now(), role = 'montacargista'
+   where id = '${deRackId}'`,
+)
+await como(auxiliar)
+await db.query(`select iniciar_turno()`)
+await como(deRackId)
+await db.query(`select iniciar_turno('MONTACARGA_RACK')`)
+await como(jefe)
+
+const mezclado = await one(`select * from lanzar_conteo(null, null, null, 'J-1')`)
+check(Number(mezclado.tareas) === 8, 'el conteo del jabon trae sus ocho posiciones, piso y rack')
+check(
+  Number(mezclado.repartidas) === Number(mezclado.tareas),
+  'y las reparte todas entre los dos que trabajan',
+)
+
+const porAltura = await todas(
+  `select assigned_to, count(*) filter (where nivel > 0)::int as alto,
+          count(*) filter (where nivel = 0)::int as piso
+   from conteos_pendientes group by assigned_to`,
+)
+const aPie = porAltura.find((p) => p.assigned_to === auxiliar)
+const deRack = porAltura.find((p) => p.assigned_to === deRackId)
+check(aPie.alto === 0, 'al que anda a pie no le cae ni una posicion de rack')
+check(deRack.alto === 4, 'las cuatro de rack son del montacarguista de rack')
+check(
+  aPie.piso > 0,
+  'y el de a pie se lleva el piso: antes el conteo mezclado se lo llevaba entero el de rack',
+)
+
+// ---------------------------------------------------------------------------------------
+// Empezarla, soltarla con su motivo, y que la recoja otro
+// ---------------------------------------------------------------------------------------
+
+const mia = await one(
+  `select task_id, posicion from conteos_pendientes where assigned_to = $1
+   order by pick_sequence limit 1`,
+  [auxiliar],
+)
+await como(auxiliar)
+const abierta = await one(`select * from empezar_conteo($1)`, [mia.task_id])
+check(
+  abierta.status === 'IN_PROGRESS' && abierta.started_at !== null,
+  'abrir la posicion empieza la tarea: sin eso el KPI no sabe cuanto se tardo',
+)
+const otraVez = await one(`select * from empezar_conteo($1)`, [mia.task_id])
+check(
+  String(otraVez.started_at) === String(abierta.started_at),
+  'y volver a abrirla no mueve la hora de empezar',
+)
+
+const deOtro = await one(
+  `select task_id from conteos_pendientes where assigned_to = $1 limit 1`,
+  [deRackId],
+)
+const noEsTuya = await fails(`select * from empezar_conteo($1)`, [deOtro.task_id])
+check(noEsTuya?.includes('no es tuya'), 'nadie empieza el conteo de otro')
+
+await db.query(`select devolver_tarea($1, $2)`, [mia.task_id, 'no llego el montacargas'])
+const soltada = await one(`select status::text, assigned_to from task where id = $1`, [mia.task_id])
+check(
+  soltada.status === 'READY' && soltada.assigned_to === null,
+  'el que no puede con una posicion la suelta y vuelve a la cola para otro',
+)
+const conMotivo = await one(`select razon, de_quien from tarea_devuelta where task_id = $1`, [
+  mia.task_id,
+])
+check(
+  conMotivo.razon === 'no llego el montacargas' && conMotivo.de_quien === auxiliar,
+  'con su motivo y su nombre, que es lo que lee el jefe',
+)
+
+const otraMia = await one(
+  `select task_id from conteos_pendientes where assigned_to = $1 limit 1`,
+  [auxiliar],
+)
+const sinMotivo = await fails(`select devolver_tarea($1, $2)`, [otraMia.task_id, ''])
+check(sinMotivo?.includes('por qué vuelve'), 'y sin motivo no se suelta')
+
+const vueltas = await one(`select vueltas from conteos_pendientes where task_id = $1`, [
+  mia.task_id,
+])
+check(Number(vueltas.vueltas) === 1, 'y la pantalla del jefe ve que esa posicion ya volvio una vez')
+
+// ---------------------------------------------------------------------------------------
+// Quien lo hizo y a que hora
+// ---------------------------------------------------------------------------------------
+
+const paraContar = await one(
+  `select task_id, posicion from conteos_pendientes where assigned_to = $1
+   order by pick_sequence limit 1`,
+  [auxiliar],
+)
+await one(`select * from empezar_conteo($1)`, [paraContar.task_id])
+await one(`select * from recontar($1, 10, 0, null, $2, $3)`, [
+  paraContar.posicion,
+  'habia menos de lo apuntado',
+  paraContar.task_id,
+])
+await one(`select * from cerrar_conteo($1)`, [paraContar.task_id])
+
+const tiempos = await one(
+  `select assigned_to, assigned_at is not null as repartida, started_at is not null as empezada,
+          completed_at is not null as cerrada, completed_at > started_at as duro
+   from task where id = $1`,
+  [paraContar.task_id],
+)
+check(
+  tiempos.assigned_to === auxiliar && tiempos.repartida && tiempos.empezada && tiempos.cerrada,
+  'la tarea guarda quien la hizo, cuando se la dieron, cuando empezo y cuando la cerro',
+)
+check(tiempos.duro === true, 'y el tiempo de la tarea ya no es cero: se puede medir')
+
+const enElLog = await one(
+  `select count(*)::int as n from audit_log where table_name = 'task' and record_id = $1`,
+  [paraContar.task_id],
+)
+check(enElLog.n > 0, 'y cada cambio de la tarea queda en el log de auditoria')
