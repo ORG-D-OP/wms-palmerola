@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { requireDeBodega } from '@/lib/auth/session'
+import { requirePermission } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/errors'
 
 export type Linea = {
@@ -44,7 +44,7 @@ const Codigo = z
 
 /** Lo que el sistema cree que hay ahí. Es lo que la persona va a desmentir o confirmar. */
 export async function verLugar(codigo: string): Promise<{ ok: true; lineas: Linea[] } | Fail> {
-  await requireDeBodega('conteo:ejecutar')
+  await requirePermission('conteo:ejecutar')
 
   const parsed = Codigo.safeParse(codigo)
   if (!parsed.success) return { ok: false, error: 'Escanea la posición o la matrícula del pallet.' }
@@ -102,7 +102,7 @@ const Recuento = z.object({
 export async function recontar(
   datos: z.input<typeof Recuento>,
 ): Promise<{ ok: true; resultado: Resultado } | Fail> {
-  await requireDeBodega('conteo:ejecutar')
+  await requirePermission('conteo:ejecutar')
 
   const parsed = Recuento.safeParse(datos)
   if (!parsed.success) {
@@ -141,8 +141,65 @@ export async function recontar(
   }
 }
 
+/**
+ * La tarea queda empezada cuando la persona llega a la posición y la abre.
+ *
+ * Sin esto `started_at` nacía en el mismo instante que `completed_at` y el tiempo de la tarea
+ * era siempre cero: el KPI de cajas por hora no tenía qué medir. Y una tarea sin empezar no se
+ * puede devolver a la cola, así que la salida de «no puedo con esta posición» no existía.
+ */
+export async function empezarConteo(tarea: string): Promise<{ ok: true } | Fail> {
+  await requirePermission('conteo:ejecutar')
+
+  const parsed = z.string().uuid().safeParse(tarea)
+  if (!parsed.success) return { ok: false, error: 'Esa tarea no existe.' }
+
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc('empezar_conteo', { p_task_id: parsed.data })
+
+  return error ? fallo(error) : { ok: true }
+}
+
+/**
+ * Soltar la posición que no se puede contar, con el motivo escrito.
+ *
+ * El mismo camino que Guardar y Surtir: la tarea no se cancela, vuelve a la cola con su razón
+ * y se la lleva el siguiente. «Por si por alguna razón se tiene que ir, obvio dejan su motivo.»
+ */
+export async function devolverConteo(
+  tarea: string,
+  razon: string,
+): Promise<{ ok: true } | Fail> {
+  await requirePermission('conteo:ejecutar')
+
+  const parsed = z
+    .object({
+      tarea: z.string().uuid('Se perdió el conteo de la pantalla: vuelve a entrar.'),
+      razon: z
+        .string()
+        .trim()
+        .min(4, 'Escribe qué pasó: es lo que lee el jefe de bodega.')
+        .max(200, 'El motivo es una línea, no un informe.'),
+    })
+    .safeParse({ tarea, razon })
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? 'Revisa el motivo.' }
+  }
+
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc('devolver_tarea', {
+    p_task_id: parsed.data.tarea,
+    p_razon: parsed.data.razon,
+  })
+
+  if (error) return fallo(error)
+
+  revalidatePath('/contar')
+  return { ok: true }
+}
+
 export async function cerrarConteo(tarea: string): Promise<{ ok: true } | Fail> {
-  await requireDeBodega('conteo:ejecutar')
+  await requirePermission('conteo:ejecutar')
 
   const parsed = z.string().uuid().safeParse(tarea)
   if (!parsed.success) return { ok: false, error: 'Esa tarea no existe.' }
@@ -166,7 +223,7 @@ export async function cerrarConteo(tarea: string): Promise<{ ok: true } | Fail> 
 export async function tomarConteo(): Promise<
   { ok: true; tarea: string | null; posicion: string | null } | Fail
 > {
-  await requireDeBodega('conteo:ejecutar')
+  await requirePermission('conteo:ejecutar')
 
   const supabase = await createSupabaseServerClient()
   const { data: tarea, error } = await supabase.rpc('claim_next_task', { p_types: ['COUNT'] })
