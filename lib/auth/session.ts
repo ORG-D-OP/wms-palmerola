@@ -41,20 +41,49 @@ export type SessionUser = {
   equipo: string | null
 }
 
-/** cache() evita repetir la consulta cuando varios componentes del mismo render la piden. */
+/**
+ * Quien entra, en **una sola ida y vuelta**.
+ *
+ * Antes eran cuatro en fila —`getUser`, luego `profile`, y sólo entonces el turno y las tareas
+ * en mano—, y cada una esperaba a la anterior aunque no necesitara nada de ella: las tres
+ * consultas sólo piden el identificador. Medido contra producción, una pantalla de las
+ * sencillas tardaba 494 ms de los que **55 eran base**; el resto era esta fila de saltos y el
+ * arranque de la función. Van juntas, y el `is_active` se mira al salir, que es donde hace falta.
+ *
+ * `getClaims` y no `getUser`: el proyecto firma con clave asimétrica —ES256 en su
+ * `/.well-known/jwks.json`—, así que la firma se comprueba **dentro de la propia función**, sin
+ * preguntarle al servidor de sesiones de Supabase. Eso no afloja la seguridad, porque `proxy.ts`
+ * sí llama a `getUser` en cada peticion y es el que caza una sesion revocada; aqui solo hacia
+ * falta saber de quien es el token que el proxy acaba de validar. Medido: esa ida y vuelta son
+ * ~81 ms y se pagaban **dos veces** por clic.
+ *
+ * cache() evita repetir todo esto cuando varios componentes del mismo render lo piden.
+ */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const supabase = await createSupabaseServerClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
+  const { data: sesion } = await supabase.auth.getClaims()
+  const id = sesion?.claims.sub
+  if (!id) return null
 
-  const { data: profile } = await supabase
-    .from('profile')
-    .select('full_name, role, roles_extra, is_active')
-    .eq('id', user.id)
-    .single()
+  const [{ data: profile }, { data: turno }, { count: enMano }] = await Promise.all([
+    supabase
+      .from('profile')
+      .select('full_name, role, roles_extra, is_active')
+      .eq('id', id)
+      .single(),
+    supabase
+      .from('shift_assignment')
+      .select('working_role, dock_door(code), equipment_type(name)')
+      .eq('profile_id', id)
+      .is('ended_at', null)
+      .maybeSingle(),
+    supabase
+      .from('task')
+      .select('id', { count: 'exact', head: true })
+      .eq('assigned_to', id)
+      .in('status', ['ASSIGNED', 'IN_PROGRESS']),
+  ])
 
   // Un usuario desactivado tiene sesion valida pero no entra.
   if (!profile?.is_active) return null
@@ -62,23 +91,9 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const rango = rolDe(profile.role)
   const concedidos = (profile.roles_extra ?? []).map(rolDe)
 
-  const [{ data: turno }, { count: enMano }] = await Promise.all([
-    supabase
-      .from('shift_assignment')
-      .select('working_role, dock_door(code), equipment_type(name)')
-      .eq('profile_id', user.id)
-      .is('ended_at', null)
-      .maybeSingle(),
-    supabase
-      .from('task')
-      .select('id', { count: 'exact', head: true })
-      .eq('assigned_to', user.id)
-      .in('status', ['ASSIGNED', 'IN_PROGRESS']),
-  ])
-
   return {
-    id: user.id,
-    email: user.email ?? null,
+    id,
+    email: typeof sesion.claims.email === 'string' ? sesion.claims.email : null,
     fullName: profile.full_name,
     role: rango,
     roles: [...new Set([rango, ...concedidos])],
