@@ -89,6 +89,14 @@ export function PickForm() {
   const [enMano, setEnMano] = useState<{ cajas: number; sueltas: number } | null>(null)
   const [recibo, setRecibo] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  /**
+   * La respuesta al escaneo va pegada al escaneo, no al final de la pantalla.
+   *
+   * Igual que en Despacho, que es donde se vio primero. Aquí el trecho es corto —entre el
+   * campo y el aviso sólo está el «no puedo»—, pero el que falla de verdad es el de entregar:
+   * la pantalla retrocede al escaneo y el porqué se quedaba al pie, fuera de la vista.
+   */
+  const [errorEscaneo, setErrorEscaneo] = useState<string | null>(null)
   // Por qué no hay nada: no es lo mismo que la bodega esté al día que que lo que queda esté
   // en alturas que su equipo no alcanza, del otro lado, de otro oficio o en otro andén.
   const [motivo, setMotivo] = useState('No hay nada que surtir ahora.')
@@ -99,6 +107,7 @@ export function PickForm() {
   const tomar = useCallback((devuelta?: string) => {
     startTransition(async () => {
       setError(null)
+      setErrorEscaneo(null)
       setCodigo(null)
       setTecleado(null)
       setEnMano(null)
@@ -129,6 +138,7 @@ export function PickForm() {
   const devolver = (razon: string) => {
     if (!pick) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       const res = await devolverSurtido({ taskId: pick.taskId, razon })
       if (!res.ok) return setError(res.error)
@@ -139,9 +149,10 @@ export function PickForm() {
   const escanearPosicion = (code: string) => {
     if (!pick || !code.trim()) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       const res = await startPick(pick.taskId, code)
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) return setErrorEscaneo(res.error)
       setRecibo(null)
       setPaso('tomar')
     })
@@ -159,9 +170,10 @@ export function PickForm() {
   const escanearCodigo = (c: string) => {
     if (!pick) return
     setError(null)
+    setErrorEscaneo(null)
     startTransition(async () => {
       const res = await comprobarCodigo(pick.taskId, c.trim())
-      if (!res.ok) return setError(res.error)
+      if (!res.ok) return setErrorEscaneo(res.error)
       setCodigo(c.trim())
       if (pick.palletEntero) {
         setEnMano(desglose(pick.qty, pick.porCaja))
@@ -173,6 +185,7 @@ export function PickForm() {
   /** Contadas las cajas, se le dice a qué andén llevarlas. Nada se registra todavía. */
   const contar = (datos: FormData) => {
     setError(null)
+    setErrorEscaneo(null)
     setEnMano({
       cajas: Number(datos.get('cajas') ?? 0),
       sueltas: Number(datos.get('sueltas') ?? 0),
@@ -197,7 +210,7 @@ export function PickForm() {
         setTecleado(enMano)
         setEnMano(null)
         setPaso('tomar')
-        return setError(res.error)
+        return setErrorEscaneo(res.error)
       }
       setRecibo(
         pick.palletEntero
@@ -285,6 +298,7 @@ export function PickForm() {
           ) : null}
 
           <ScanInput label="Escanea la posición" disabled={pending} onScan={escanearPosicion} />
+          {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
           <NoPuedo
             pending={pending}
             devolver={devolver}
@@ -315,6 +329,7 @@ export function PickForm() {
                 disabled={pending}
                 onScan={escanearCodigo}
               />
+              {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
               <NoPuedo
                 pending={pending}
                 devolver={devolver}
