@@ -114,7 +114,14 @@ export async function requireUser(): Promise<SessionUser> {
  * `forbidden()` y no una excepción: una excepción acaba en `error.tsx`, que contestaba **500**
  * con «Algo se cayó», un botón de volver a intentar que no iba a funcionar nunca y un número
  * de diez cifras para molestar al jefe de bodega. No se había caído nada: era que no le toca.
- * Ahora es un **403** de verdad y una pantalla que lo dice.
+ * Ahora sale `app/forbidden.tsx`, una pantalla que lo dice con esas palabras.
+ *
+ * Aquí decía «ahora es un **403** de verdad». **Medido el 3/12/2026 contra producción:
+ * no.** `/personal` y `/datos` con una cuenta de auxiliar contestan **200** —documento y
+ * RSC— porque la respuesta ya empezó a salir cuando se descubre que no le toca, y la
+ * cabecera no se puede cambiar a medio camino. La pantalla es la correcta, que es lo que
+ * importaba del arreglo; el número no. Se apunta porque **no lo cambió la frontera de
+ * carga**: ya era así antes.
  */
 export async function requirePermission(permission: Permission): Promise<SessionUser> {
   const user = await requireUser()
