@@ -25,7 +25,12 @@ export async function guardarAparato(datos: unknown): Promise<Respuesta> {
   if (!user) return { ok: false, error: 'Entra de nuevo para encender los avisos.' }
 
   const leido = Aparato.safeParse(datos)
-  if (!leido.success) return { ok: false, error: leido.error.issues[0].message }
+  if (!leido.success) {
+    return {
+      ok: false,
+      error: leido.error.issues[0]?.message ?? 'El navegador no dio bien los datos del aparato.',
+    }
+  }
 
   const supabase = await createSupabaseServerClient()
   const { error } = await supabase.from('push_celular').upsert(

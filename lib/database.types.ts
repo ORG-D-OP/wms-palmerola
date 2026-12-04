@@ -2208,6 +2208,40 @@ export type Database = {
         }
         Relationships: []
       }
+      push_celular: {
+        Row: {
+          aparato: string | null
+          auth: string
+          creada_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          profile_id: string
+          vista_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          aparato?: string | null
+          auth: string
+          creada_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          profile_id: string
+          vista_at?: string
+        }
+        Update: {
+          aparato?: string | null
+          auth?: string
+          creada_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          profile_id?: string
+          vista_at?: string
+        }
+        Relationships: []
+      }
       reason_code: {
         Row: {
           affects_inventory: boolean

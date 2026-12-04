@@ -1,5 +1,5 @@
 import 'server-only'
-import webpush, { WebPushError } from 'web-push'
+import { sendNotification, setVapidDetails, WebPushError } from 'web-push'
 
 export type Aparato = { endpoint: string; p256dh: string; auth: string }
 export type Aviso = { titulo: string; cuerpo: string; url?: string; tag?: string }
@@ -12,7 +12,7 @@ const CONTACTO = process.env.APP_URL ?? 'https://example.org'
 
 export const hayAvisos = Boolean(PUBLICA && PRIVADA)
 
-if (hayAvisos) webpush.setVapidDetails(CONTACTO, PUBLICA!, PRIVADA!)
+if (hayAvisos) setVapidDetails(CONTACTO, PUBLICA!, PRIVADA!)
 
 /**
  * Manda un aviso a un aparato.
@@ -26,7 +26,7 @@ export async function avisar(aparato: Aparato, aviso: Aviso): Promise<boolean> {
   if (!hayAvisos) return true
 
   try {
-    await webpush.sendNotification(
+    await sendNotification(
       { endpoint: aparato.endpoint, keys: { p256dh: aparato.p256dh, auth: aparato.auth } },
       JSON.stringify(aviso),
       { TTL: 600 },

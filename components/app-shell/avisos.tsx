@@ -47,21 +47,24 @@ export function Avisos({ publica }: { publica: string }) {
   }, [publica])
 
   useEffect(() => {
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-      setEstado('no_puede')
-      return
+    let vivo = true
+
+    async function mirar(): Promise<Estado> {
+      if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'no_puede'
+      if (Notification.permission === 'denied') return 'negados'
+      if (Notification.permission !== 'granted') return 'apagados'
+      // Ya dio el permiso en este aparato: sólo hay que asegurarse de que sigue apuntado,
+      // porque el navegador rota la suscripción sin avisar.
+      const r = await apuntar()
+      return r.ok ? 'encendidos' : 'apagados'
     }
-    if (Notification.permission === 'denied') {
-      setEstado('negados')
-      return
+
+    mirar().then((e) => {
+      if (vivo) setEstado(e)
+    })
+    return () => {
+      vivo = false
     }
-    if (Notification.permission !== 'granted') {
-      setEstado('apagados')
-      return
-    }
-    // Ya dio el permiso en este aparato: sólo hay que asegurarse de que sigue apuntado,
-    // porque el navegador rota la suscripción sin avisar.
-    apuntar().then((r) => setEstado(r.ok ? 'encendidos' : 'apagados'))
   }, [apuntar])
 
   async function encender() {
