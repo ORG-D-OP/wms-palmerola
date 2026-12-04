@@ -10,11 +10,9 @@ export function loadEnv(required = []) {
   const env = { ...process.env }
   const archivo = process.env.ENV_FILE ?? CANDIDATOS.find((c) => existsSync(c))
 
-  if (archivo) {
-    if (!existsSync(archivo)) {
-      console.error(`No se encontro ${archivo}`)
-      process.exit(1)
-    }
+  // Si el archivo no esta no se corta aqui: dentro del contenedor ENV_FILE apunta a una
+  // ruta del servidor que ahi dentro no existe, y las variables ya vienen en el entorno.
+  if (archivo && existsSync(archivo)) {
     // Partir por \r?\n: un .env guardado desde Windows deja un \r que el patron no come, y
     // entonces no reconoce ni una sola linea.
     for (const line of readFileSync(archivo, 'utf8').split(/\r?\n/)) {
