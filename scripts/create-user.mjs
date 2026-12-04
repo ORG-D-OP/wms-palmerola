@@ -64,7 +64,11 @@ const profile = await call(
 )
 
 if (!profile.ok || !profile.json?.[0]) {
-  console.error('El usuario existe pero no se pudo asignar el rol. Revisalo en el panel.')
+  // Casi siempre es un rol que no existe. El mensaje de la base lo dice con todas sus
+  // letras, y callarlo deja una cuenta creada que no puede entrar a nada.
+  const porque = profile.json?.message ?? profile.status
+  console.error(`La cuenta quedo creada pero sin rol: ${porque}`)
+  console.error('Vuelve a correr el mismo comando con un rol valido.')
   process.exit(1)
 }
 
