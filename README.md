@@ -58,16 +58,26 @@ token se crea en *Account → Access Tokens* y se puede revocar cuando quieras.
 
 ## Usuarios
 
-El registro publico esta **desactivado**: las altas las hace un administrador. El comando se
-corre desde la carpeta del proyecto, que es donde esta `.env.local`.
+Cualquiera no se registra: en **Personal** un administrador autoriza el correo, la persona
+se registra sola en `/registro` y el administrador la acepta dandole su rol.
+
+El script es solo para el primer administrador, cuando todavia no hay ninguna sesion con
+permiso para usar esa pantalla. Se corre desde la carpeta del proyecto, que es donde esta
+`.env.local`:
 
 ```bash
-node scripts/create-user.mjs correo@dinant.com "Nombre Apellido" supervisor
+node scripts/create-user.mjs correo@dinant.com "Nombre Apellido" admin
 ```
 
 Devuelve un enlace de un solo uso para que la persona ponga su propia contrasena. El script
-nunca elige ni muestra una contrasena. Roles validos: `operador_recibo`, `operador_picking`,
-`montacargista`, `supervisor`, `inventarios`, `admin`, `solo_lectura`.
+nunca elige ni muestra una contrasena.
+
+Roles validos: `admin`, `supervisor`, `chequeador`, `montacargista`, `auxiliar` y
+`solo_lectura`. Cualquier otra palabra la rechaza la base, y la cuenta queda creada pero sin
+rol: entra y no ve nada.
+
+Donde no haya `.env.local` —dentro de un contenedor, por ejemplo— basta con que las
+variables esten en el entorno, o apuntar `ENV_FILE` al archivo que sea.
 
 ## Estructura
 
