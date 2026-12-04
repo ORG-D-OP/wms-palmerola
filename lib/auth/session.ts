@@ -24,8 +24,12 @@ export type SessionUser = {
    * la base se la sigue dando —`claim_next_task` devuelve lo propio antes de filtrar— pero
    * sin la pantalla no tiene por dónde terminarla, y `trabajar_como` no lo deja cambiar de
    * rol con algo empezado.
+   *
+   * Es el número y no un sí o no porque el temporizador de la armazón lo compara contra el
+   * de hace diez segundos para saber si le cayó otra: con un booleano, la segunda tarea de
+   * alguien que ya traía una no cambiaría nada y la pantalla no se enteraría.
    */
-  tareasEnMano: boolean
+  tareasEnMano: number
   /**
    * El andén en el que está parada hoy. Decide qué tareas le caen —`claim_next_task` sólo le
    * da las que salen o entran por ahí— y qué camión retoma al volver a Ingreso o a Despacho,
@@ -98,7 +102,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     role: rango,
     roles: [...new Set([rango, ...concedidos])],
     workingRole: turno?.working_role ? rolDe(turno.working_role) : rango,
-    tareasEnMano: (enMano ?? 0) > 0,
+    tareasEnMano: enMano ?? 0,
     anden: turno?.dock_door?.code ?? null,
     equipo: turno?.equipment_type?.name ?? null,
   }
@@ -142,6 +146,6 @@ export async function requirePermission(permission: Permission): Promise<Session
  */
 export async function requireDeBodega(permission: Permission): Promise<SessionUser> {
   const user = await requirePermission(permission)
-  if (user.workingRole === 'chequeador' && !user.tareasEnMano) forbidden()
+  if (user.workingRole === 'chequeador' && user.tareasEnMano === 0) forbidden()
   return user
 }
