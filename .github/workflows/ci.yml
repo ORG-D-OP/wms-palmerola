@@ -45,5 +45,24 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run db:check
-      - run: npm run db:test
       - run: npm run build
+
+  # Las pruebas de la base se llevaban el 71% del CI: 346 segundos de 487, medido el
+  # 04/12/2026. No es que sean lentas, es que las maquinas de GitHub traen dos nucleos
+  # y cada prueba levanta su propio Postgres. Repartidas en cuatro maquinas, cada una
+  # hace su cuarta parte a la vez que las demas.
+  pruebas:
+    name: Pruebas de la base (${{ matrix.parte }}/4)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/probar.mjs --parte=${{ matrix.parte }}/4

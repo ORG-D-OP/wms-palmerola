@@ -1,7 +1,8 @@
 // Corre todas las pruebas de la base, varias a la vez.
 //
-//   node scripts/probar.mjs            todas
-//   node scripts/probar.mjs picking    solo las que lleven «picking» en el nombre
+//   node scripts/probar.mjs              todas
+//   node scripts/probar.mjs picking      solo las que lleven «picking» en el nombre
+//   node scripts/probar.mjs --parte=2/4  la segunda cuarta parte, para repartirlas en el CI
 //
 // Cada script levanta su propio Postgres en memoria y le aplica las migraciones desde cero:
 // son procesos independientes que no comparten nada, no escriben en disco y no salen a la red,
@@ -18,11 +19,25 @@ import { availableParallelism } from 'node:os'
 // aplica no tiene sentido mirar nada mas.
 const APARTE = ['check-migrations.mjs']
 
-const filtro = process.argv.slice(2)
+const argumentos = process.argv.slice(2)
+const filtro = argumentos.filter((a) => !a.startsWith('--'))
+
+// Las maquinas del CI traen dos nucleos, asi que lo que manda no es cuantos procesos
+// se abren aqui sino cuantas maquinas hay. Repartiendo de uno en uno sobre la lista ya
+// ordenada, a cada parte le tocan largas y cortas por igual.
+const reparto = argumentos.find((a) => a.startsWith('--parte='))?.slice('--parte='.length)
+const [parte, partes] = reparto ? reparto.split('/').map(Number) : [1, 1]
+
+if (!Number.isInteger(parte) || !Number.isInteger(partes) || parte < 1 || parte > partes) {
+  console.error('El reparto se escribe --parte=2/4, y la primera cifra no puede pasar de la segunda.')
+  process.exit(1)
+}
+
 const scripts = readdirSync('scripts')
   .filter((f) => f.startsWith('check-') && f.endsWith('.mjs') && !APARTE.includes(f))
   .filter((f) => filtro.length === 0 || filtro.some((q) => f.includes(q)))
   .sort()
+  .filter((_, i) => i % partes === parte - 1)
 
 if (scripts.length === 0) {
   console.error(filtro.length ? `Ningun check coincide con «${filtro.join(' ')}»` : 'No hay checks')
