@@ -128,9 +128,9 @@ export default async function DashboardPage() {
   const libres = totales.total - totales.ocupadas
   const pct = totales.total > 0 ? Math.round((totales.ocupadas / totales.total) * 100) : 0
 
-  const accesos = atajos(user.roles, { rol: user.workingRole, enMano: user.tareasEnMano })
+  const accesos = atajos(user.roles, { rol: user.workingRole, enMano: user.tareasEnMano > 0 })
   const enLaBarra = new Set(
-    navMovil(user.roles, { rol: user.workingRole, enMano: user.tareasEnMano }).map((i) => i.href),
+    navMovil(user.roles, { rol: user.workingRole, enMano: user.tareasEnMano > 0 }).map((i) => i.href),
   )
   // En el teléfono el tablero es el índice de lo que la barra de abajo no lleva; en pantalla
   // grande la lateral ya lo lleva todo, así que sólo quedan las de mano, en pequeño.

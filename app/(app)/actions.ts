@@ -2,7 +2,7 @@
 
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { requirePermission } from '@/lib/auth/session'
+import { getSessionUser, requirePermission } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/errors'
 import type { Cara } from '@/components/rack-face'
 import { caraDe, caraDeCarril } from '@/lib/warehouse/cara'
@@ -92,4 +92,25 @@ export async function queHayEn(
 
   if (error) return { ok: false, error: toErrorResponse(error).body.error }
   return { ok: true, huecos: (data ?? []) as Hueco[] }
+}
+
+/**
+ * Cuántas tareas trae en mano quien pregunta.
+ *
+ * La llama sola la armazón cada pocos segundos. Es un conteo y nada más porque repintar la
+ * pantalla entera a ese ritmo traería de vuelta el plano de las 5,581 posiciones del tablero:
+ * así sólo se repinta cuando el número de verdad cambió.
+ */
+export async function misTareas(): Promise<number> {
+  const user = await getSessionUser()
+  if (!user) return 0
+
+  const supabase = await createSupabaseServerClient()
+  const { count } = await supabase
+    .from('task')
+    .select('id', { count: 'exact', head: true })
+    .eq('assigned_to', user.id)
+    .in('status', ['ASSIGNED', 'IN_PROGRESS'])
+
+  return count ?? 0
 }
