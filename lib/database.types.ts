@@ -547,6 +547,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "devolucion_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       dock_door: {
@@ -840,6 +847,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "inbound_line_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       inbound_pallet: {
@@ -932,6 +946,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inbound_pallet_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
           {
             foreignKeyName: "inbound_pallet_received_lpn_id_fkey"
@@ -1526,6 +1547,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "order_line_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       packaging_form: {
@@ -1630,6 +1658,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "packaging_level_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       pallet_config: {
@@ -1708,6 +1743,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pallet_config_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
         ]
       }
@@ -2025,6 +2067,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "product_forecast_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       product_label_profile: {
@@ -2087,6 +2136,13 @@ export type Database = {
             isOneToOne: true
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "product_label_profile_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: true
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
         ]
       }
@@ -2522,6 +2578,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "sap_stock_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       shift_assignment: {
@@ -2864,6 +2927,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "stock_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       stock_count: {
@@ -3018,6 +3088,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
           {
             foreignKeyName: "stock_count_task_id_fkey"
@@ -3260,6 +3337,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_movement_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
           {
             foreignKeyName: "stock_movement_reason_code_fkey"
@@ -3620,6 +3704,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "task_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
+          {
             foreignKeyName: "task_to_location_id_fkey"
             columns: ["to_location_id"]
             isOneToOne: false
@@ -3924,16 +4015,6 @@ export type Database = {
           task_id: string | null
           vueltas: number | null
           zona: string | null
-        }
-        ComputedFields: never
-        Relationships: []
-      }
-      productos_con_existencia: {
-        Row: {
-          posiciones: number | null
-          producto: string | null
-          product_id: string | null
-          sku: string | null
         }
         ComputedFields: never
         Relationships: []
@@ -4524,7 +4605,24 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "product_forecast_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
+      }
+      productos_con_existencia: {
+        Row: {
+          posiciones: number | null
+          product_id: string | null
+          producto: string | null
+          sku: string | null
+        }
+        ComputedFields: never
+        Relationships: []
       }
       rack_elevacion: {
         Row: {
@@ -4582,6 +4680,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
         ]
       }
@@ -4843,6 +4948,13 @@ export type Database = {
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "stock_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
+          },
         ]
       }
       task_queue: {
@@ -4984,6 +5096,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "product_readiness"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "productos_con_existencia"
+            referencedColumns: ["product_id"]
           },
           {
             foreignKeyName: "task_to_location_id_fkey"
@@ -5218,6 +5337,15 @@ export type Database = {
         }
       }
       alcance_de: { Args: { p_profile_id: string }; Returns: number }
+      alcanza_el_conteo: {
+        Args: {
+          p_alcance: number
+          p_minimo: number
+          p_nivel: number
+          p_rol: Database["public"]["Enums"]["user_role"]
+        }
+        Returns: boolean
+      }
       apartar_linea: { Args: { p_order_line_id: string }; Returns: number }
       apartar_lo_que_falta: { Args: { p_order_id?: string }; Returns: number }
       apartar_un_hueco: {
@@ -5460,40 +5588,6 @@ export type Database = {
       cargar_salidas: {
         Args: { p_filas: Json; p_huellas?: Json }
         Returns: Json
-      }
-      empezar_conteo: {
-        Args: { p_task_id: string }
-        Returns: {
-          assigned_at: string | null
-          assigned_to: string | null
-          closed_reason: string | null
-          completed_at: string | null
-          created_at: string
-          expiry_date: string | null
-          flow: string | null
-          from_location_id: string | null
-          full_pallet: boolean
-          id: string
-          lot: string | null
-          lpn_id: string | null
-          min_level: number | null
-          packaging_level_id: string | null
-          priority: number
-          product_id: string | null
-          qty_base: number | null
-          started_at: string | null
-          status: Database["public"]["Enums"]["task_status"]
-          to_location_id: string | null
-          type: Database["public"]["Enums"]["task_type"]
-          wave_id: string | null
-          zone_id: string | null
-        }
-        SetofOptions: {
-          from: "*"
-          to: "task"
-          isOneToOne: true
-          isSetofReturn: false
-        }
       }
       cerrar_conteo: {
         Args: { p_task_id: string }
@@ -5831,6 +5925,40 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: number
       }
+      empezar_conteo: {
+        Args: { p_task_id: string }
+        Returns: {
+          assigned_at: string | null
+          assigned_to: string | null
+          closed_reason: string | null
+          completed_at: string | null
+          created_at: string
+          expiry_date: string | null
+          flow: string | null
+          from_location_id: string | null
+          full_pallet: boolean
+          id: string
+          lot: string | null
+          lpn_id: string | null
+          min_level: number | null
+          packaging_level_id: string | null
+          priority: number
+          product_id: string | null
+          qty_base: number | null
+          started_at: string | null
+          status: Database["public"]["Enums"]["task_status"]
+          to_location_id: string | null
+          type: Database["public"]["Enums"]["task_type"]
+          wave_id: string | null
+          zone_id: string | null
+        }
+        SetofOptions: {
+          from: "*"
+          to: "task"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       empezar_reabastecimiento: {
         Args: { p_origen: string; p_pallet?: string; p_task_id: string }
         Returns: {
@@ -5844,16 +5972,6 @@ export type Database = {
           vence: string
         }[]
       }
-      alcanza_el_conteo: {
-        Args: {
-          p_alcance: number
-          p_minimo: number
-          p_nivel: number
-          p_rol: Database["public"]["Enums"]["user_role"]
-        }
-        Returns: boolean
-      }
-      producto_por_texto: { Args: { p_texto: string }; Returns: string }
       es_de_almacenaje: { Args: { p_location_id: string }; Returns: boolean }
       es_de_calidad: { Args: { p_location_id: string }; Returns: boolean }
       es_de_la_maquina: {
@@ -6074,7 +6192,12 @@ export type Database = {
         }[]
       }
       lanzar_conteo: {
-        Args: { p_area?: string; p_nivel?: number; p_producto?: string; p_zona?: string }
+        Args: {
+          p_area?: string
+          p_nivel?: number
+          p_producto?: string
+          p_zona?: string
+        }
         Returns: {
           en_cola: number
           personas: number
@@ -6241,7 +6364,12 @@ export type Database = {
         }[]
       }
       posiciones_a_contar: {
-        Args: { p_area?: string; p_nivel?: number; p_producto?: string; p_zona?: string }
+        Args: {
+          p_area?: string
+          p_nivel?: number
+          p_producto?: string
+          p_zona?: string
+        }
         Returns: {
           lane_id: string
           location_id: string
@@ -6312,6 +6440,7 @@ export type Database = {
         }[]
       }
       producto_por_codigo: { Args: { p_codigo: string }; Returns: string }
+      producto_por_texto: { Args: { p_texto: string }; Returns: string }
       productos_por_codigo: { Args: { p_codigo: string }; Returns: string[] }
       productos_sin_clase: {
         Args: { p_doc_id: string }
