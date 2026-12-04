@@ -4,6 +4,7 @@ import { ROLE_LABELS } from '@/lib/auth/roles'
 import { navAgrupado, navMovil } from '@/components/app-shell/nav-items'
 import { BottomNav } from '@/components/app-shell/bottom-nav'
 import { SideNav } from '@/components/app-shell/side-nav'
+import { TareasEnVivo } from '@/components/app-shell/tareas-en-vivo'
 import { Icon } from '@/components/ui/icon'
 import { nombrePosicion } from '@/lib/posiciones'
 import { logout } from '@/app/(public)/login/actions'
@@ -46,12 +47,13 @@ function Turno({ anden, equipo }: { anden: string | null; equipo: string | null 
  */
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser()
-  const trabajo = { rol: user.workingRole, enMano: user.tareasEnMano }
+  const trabajo = { rol: user.workingRole, enMano: user.tareasEnMano > 0 }
   const { sueltos, grupos } = navAgrupado(user.roles, trabajo)
   const abajo = navMovil(user.roles, trabajo)
 
   return (
     <div className="flex flex-1 flex-col md:flex-row">
+      <TareasEnVivo enMano={user.tareasEnMano} />
       <aside className="sticky top-0 hidden h-dvh w-61 shrink-0 flex-col bg-azul text-white md:flex">
         <div className="flex flex-col items-start gap-1.5 px-5 py-5">
           <Image src="/logo-dinant.png" alt="Dinant" width={112} height={32} priority />
