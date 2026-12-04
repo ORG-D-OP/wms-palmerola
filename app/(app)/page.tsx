@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/icon'
 import { Ocupacion } from './ocupacion'
 import { Trabajo, type Trabajo as EstadoTrabajo } from './trabajo'
 import { Varados, type Varado } from './varados'
+import { Avisos } from '@/components/app-shell/avisos'
 
 /**
  * La planta entera cabe en una fila. Pedirla por la vista `posicion_estado` no servía: son
@@ -125,6 +126,7 @@ export default async function DashboardPage() {
   const reparte = can(user.roles, 'tareas:reasignar')
   const [{ ocupacion, segmentos, pilas, totales, areas, productos, tareas }, trabajo, varados] =
     await Promise.all([getDatos(), getTrabajo(user.id), reparte ? getVarados() : []])
+  const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
   const libres = totales.total - totales.ocupadas
   const pct = totales.total > 0 ? Math.round((totales.ocupadas / totales.total) * 100) : 0
 
@@ -179,6 +181,9 @@ export default async function DashboardPage() {
           {/* Al montacarguista no se le puede entrar sin máquina: hay que saber si va de piso
               o de rack, porque son tareas distintas. Ese escoge en Disponibilidad. */}
           <Trabajo trabajo={trabajo} montacarguista={user.role === 'montacargista'} />
+          {/* Debajo de Disponibilidad porque es la otra mitad de lo mismo: estar disponible
+              dice que te caigan tareas, y esto dice que te enteres sin mirar la pantalla. */}
+          {vapid ? <Avisos publica={vapid} /> : null}
         </div>
 
         {enElTablero.length > 0 ? (
