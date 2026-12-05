@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medidor de cortes de red</title>
+<!--
+  Herramienta de campo para medir la cobertura de la bodega. Se abre en el telefono, se deja
+  prendida y se camina. No forma parte del WMS y no toca nada suyo: es un archivo suelto para
+  que exista una direccion que abrir sin iniciar sesion.
+
+  No carga ninguna fuente ni libreria de fuera a proposito: lo que mide es la red, y una
+  herramienta que mide la red no puede depender de ella para pintarse.
+-->
+<style>
+/* Bitacora de campo: una banda de estado que se lee de lejos, tres cifras y un registro
+   monoespaciado. Columna unica, pensada para una mano y para luz de bodega. */
+:root {
+  color-scheme: light;
+  --fondo: #eef2f7;
+  --panel: #ffffff;
+  --borde: #d3dce8;
+  --texto: #141d29;
+  --suave: #5c6b7e;
+  --acento: #1f5fd0;
+  --bien: #16744a;
+  --bien-f: #d8f0e2;
+  --aviso: #9a5f06;
+  --aviso-f: #fbeccd;
+  --mal: #b62c26;
+  --mal-f: #fbdedc;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Roboto Mono", "DejaVu Sans Mono", "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --fondo: #0d131b;
+    --panel: #161f2b;
+    --borde: #27323f;
+    --texto: #e7eef6;
+    --suave: #93a3b5;
+    --acento: #6ba4f8;
+    --bien: #3ccb84;
+    --bien-f: #113324;
+    --aviso: #e8ab42;
+    --aviso-f: #3a2c0f;
+    --mal: #f2706a;
+    --mal-f: #3d1918;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 16px;
+  background: var(--fondo);
+  color: var(--texto);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.hoja { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 1.15rem; font-weight: 700; margin: 0; text-wrap: balance; }
+.sub { margin: 0; color: var(--suave); font-size: 0.86rem; }
+
+.banda {
+  border-radius: 14px;
+  padding: 20px 18px;
+  border: 2px solid var(--bien);
+  background: var(--bien-f);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.banda[data-estado="mal"] { border-color: var(--mal); background: var(--mal-f); }
+.banda[data-estado="aviso"] { border-color: var(--aviso); background: var(--aviso-f); }
+.banda .titulo { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; color: var(--bien); }
+.banda[data-estado="mal"] .titulo { color: var(--mal); }
+.banda[data-estado="aviso"] .titulo { color: var(--aviso); }
+.banda .detalle { font-family: var(--mono); font-size: 0.82rem; color: var(--suave); }
+
+.cifras { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.tarjeta {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tarjeta .valor {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.tarjeta .nombre { font-size: 0.72rem; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; }
+
+.caja {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fila { display: flex; gap: 8px; flex-wrap: wrap; }
+.fila > input { flex: 1 1 160px; min-width: 0; }
+
+label { font-size: 0.8rem; color: var(--suave); font-weight: 600; }
+input[type="text"] {
+  font: inherit;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--borde);
+  background: var(--fondo);
+  color: var(--texto);
+}
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 11px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--acento);
+  background: var(--acento);
+  color: #fff;
+  cursor: pointer;
+  min-height: 44px;
+}
+button.secundario { background: transparent; color: var(--acento); }
+button:disabled { opacity: 0.45; cursor: default; }
+:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+
+table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 0.8rem; }
+th { text-align: left; font-family: var(--sans); font-size: 0.72rem; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; padding-bottom: 6px; }
+td { padding: 5px 0; border-top: 1px solid var(--borde); vertical-align: top; font-variant-numeric: tabular-nums; }
+td.hora { width: 4.9em; color: var(--suave); }
+td.que { width: 5.4em; font-weight: 600; }
+.e-corte { color: var(--mal); }
+.e-vuelta { color: var(--bien); }
+.e-red { color: var(--aviso); }
+.e-sitio { color: var(--acento); }
+.vacio { color: var(--suave); font-family: var(--sans); font-size: 0.85rem; }
+.nota { font-size: 0.82rem; color: var(--suave); margin: 0; }
+.nota strong { color: var(--texto); }
+</style>
+</head>
+<body>
+<div class="hoja">
+
+  <div>
+    <h1>Medidor de cortes de red</h1>
+    <p class="sub">Dejalo abierto y camina la bodega. Marca el sitio al entrar a cada pasillo.</p>
+  </div>
+
+  <div class="banda" id="banda" data-estado="bien">
+    <div class="titulo" id="estado">Arrancando</div>
+    <div class="detalle" id="detalle">midiendo</div>
+  </div>
+
+  <div class="cifras">
+    <div class="tarjeta"><span class="valor" id="v-tiempo">0:00</span><span class="nombre">Probando</span></div>
+    <div class="tarjeta"><span class="valor" id="v-cortes">0</span><span class="nombre">Cortes</span></div>
+    <div class="tarjeta"><span class="valor" id="v-peor">0 s</span><span class="nombre">El más largo</span></div>
+  </div>
+
+  <div class="caja">
+    <label for="sitio">¿Dónde estás?</label>
+    <div class="fila">
+      <input type="text" id="sitio" placeholder="Pasillo 7, fondo" autocomplete="off">
+      <button type="button" id="marcar">Marcar</button>
+    </div>
+    <p class="nota" id="aviso-alcance" hidden></p>
+  </div>
+
+  <div class="caja">
+    <div class="fila" style="justify-content: space-between; align-items: center;">
+      <strong style="font-size: 0.95rem;">Registro</strong>
+      <div class="fila">
+        <button type="button" class="secundario" id="pantalla">Pantalla encendida</button>
+        <button type="button" class="secundario" id="copiar">Copiar</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>Hora</th><th>Qué</th><th>Detalle</th></tr></thead>
+      <tbody id="registro"><tr><td colspan="3" class="vacio">Todavía no ha pasado nada.</td></tr></tbody>
+    </table>
+  </div>
+
+  <p class="nota">
+    <strong>Qué mide y qué no.</strong> Cada segundo le pide un archivo al servidor del WMS y
+    cuenta cuánto tarda. Avisa también cuando el teléfono se pasa a datos móviles.
+    <strong>No puede ver a qué antena está pegado</strong>: eso ninguna página web lo sabe,
+    hace falta una app que muestre el BSSID.
+  </p>
+
+</div>
+<script>
+(function () {
+  'use strict';
+
+  /** Dos bytes en el mismo servidor: lo que se mide es el viaje, no el archivo. */
+  var LATIDO = '/medidor-latido.txt';
+  var CADA = 1000;
+  var TOPE = 5000;
+
+  var arranque = Date.now();
+  var cortes = [];
+  var desdeCorte = null;
+  var alcance = true;
+  var fallosAlInicio = 0;
+  var intentos = 0;
+  var ultimaLatencia = null;
+  var registro = [];
+  var tipoRed = null;
+
+  function $(id) { return document.getElementById(id); }
+  var con = navigator.connection || navigator.mozConnection || navigator.webkitConnection || null;
+
+  function reloj(ms) {
+    var d = new Date(ms);
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+
+  function duracion(ms) {
+    if (ms < 1000) return ms + ' ms';
+    var s = ms / 1000;
+    return (s < 10 ? s.toFixed(1) : Math.round(s)) + ' s';
+  }
+
+  function anotar(tipo, texto) {
+    registro.unshift({ t: Date.now(), tipo: tipo, texto: texto });
+    if (registro.length > 400) registro.pop();
+    pintarRegistro();
+  }
+
+  function pintarRegistro() {
+    var cuerpo = $('registro');
+    if (!registro.length) {
+      cuerpo.innerHTML = '<tr><td colspan="3" class="vacio">Todavía no ha pasado nada.</td></tr>';
+      return;
+    }
+    var filas = registro.map(function (e) {
+      var tr = document.createElement('tr');
+      var a = document.createElement('td'); a.className = 'hora'; a.textContent = reloj(e.t);
+      var b = document.createElement('td'); b.className = 'que e-' + e.tipo; b.textContent = e.tipo;
+      var c = document.createElement('td'); c.textContent = e.texto;
+      tr.appendChild(a); tr.appendChild(b); tr.appendChild(c);
+      return tr;
+    });
+    cuerpo.replaceChildren.apply(cuerpo, filas);
+  }
+
+  function describirRed() {
+    if (!con) return 'el navegador no dice el tipo de red';
+    var partes = [];
+    if (con.type) {
+      partes.push(con.type === 'wifi' ? 'wifi' : con.type === 'cellular' ? 'datos móviles' : con.type);
+    }
+    if (con.effectiveType) partes.push(con.effectiveType);
+    if (typeof con.rtt === 'number' && con.rtt > 0) partes.push(con.rtt + ' ms');
+    return partes.length ? partes.join(' · ') : 'sin datos de la red';
+  }
+
+  function pintarEstado() {
+    var banda = $('banda');
+    var titulo = $('estado');
+    var detalle = $('detalle');
+
+    if (desdeCorte) {
+      banda.dataset.estado = 'mal';
+      titulo.textContent = 'Sin conexión';
+      detalle.textContent = 'van ' + duracion(Date.now() - desdeCorte);
+      return;
+    }
+    if (con && con.type === 'cellular') {
+      banda.dataset.estado = 'aviso';
+      titulo.textContent = 'En datos móviles';
+      detalle.textContent = 'se salió del wifi · ' + describirRed();
+      return;
+    }
+    banda.dataset.estado = 'bien';
+    titulo.textContent = 'Conectada';
+    var d = describirRed();
+    detalle.textContent = (alcance && ultimaLatencia !== null)
+      ? d + ' · respuesta ' + ultimaLatencia + ' ms'
+      : d;
+  }
+
+  function pintarCifras() {
+    var seg = Math.floor((Date.now() - arranque) / 1000);
+    var m = Math.floor(seg / 60);
+    var s = seg % 60;
+    $('v-tiempo').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+    $('v-cortes').textContent = String(cortes.length + (desdeCorte ? 1 : 0));
+    var peor = cortes.length ? Math.max.apply(null, cortes) : 0;
+    if (desdeCorte) peor = Math.max(peor, Date.now() - desdeCorte);
+    $('v-peor').textContent = peor ? duracion(peor) : '0 s';
+  }
+
+  function cayo() {
+    if (desdeCorte) return;
+    desdeCorte = Date.now();
+    anotar('corte', 'dejó de responder');
+  }
+
+  function volvio() {
+    if (!desdeCorte) return;
+    var cuanto = Date.now() - desdeCorte;
+    cortes.push(cuanto);
+    desdeCorte = null;
+    anotar('vuelta', 'estuvo caída ' + duracion(cuanto));
+  }
+
+  function sinAlcance(porque) {
+    alcance = false;
+    desdeCorte = null;
+    var p = $('aviso-alcance');
+    p.hidden = false;
+    p.innerHTML = '<strong>Aquí no se puede medir el alcance.</strong> ' + porque +
+      ' Sigue sirviendo para ver cuándo se cae la red o se pasa a datos, pero no caza los cortes cortos.';
+  }
+
+  function probar() {
+    if (!alcance) return;
+
+    var corta = new AbortController();
+    var tope = setTimeout(function () { corta.abort(); }, TOPE);
+    var t0 = performance.now();
+
+    fetch(LATIDO + '?medicion=' + Date.now(), { cache: 'no-store', signal: corta.signal })
+      .then(function (r) {
+        clearTimeout(tope);
+        intentos++;
+        if (!r.ok) throw new Error(String(r.status));
+        ultimaLatencia = Math.round(performance.now() - t0);
+        volvio();
+      })
+      .catch(function () {
+        clearTimeout(tope);
+        intentos++;
+        // Si falla desde el primer segundo teniendo red, no es la bodega: es que el archivo
+        // no esta donde se cree. Mejor decirlo que pintar cortes falsos toda la caminata.
+        if (intentos <= 3 && navigator.onLine) {
+          fallosAlInicio++;
+          if (fallosAlInicio >= 3) sinAlcance('No se encontró ' + LATIDO + ' en este servidor.');
+          return;
+        }
+        cayo();
+      });
+  }
+
+  // La red del sistema. Esto no necesita llamar a nadie: lo dice Android.
+  window.addEventListener('offline', function () {
+    anotar('red', 'el teléfono se quedó sin red');
+    cayo();
+    pintarEstado();
+  });
+  window.addEventListener('online', function () {
+    anotar('red', 'volvió la red (' + describirRed() + ')');
+    pintarEstado();
+  });
+
+  if (con && con.addEventListener) {
+    tipoRed = con.type || null;
+    con.addEventListener('change', function () {
+      var nuevo = con.type || null;
+      if (nuevo !== tipoRed) {
+        anotar('red', 'cambió de ' + (tipoRed || 'desconocida') + ' a ' + (nuevo || 'desconocida'));
+        tipoRed = nuevo;
+      }
+      pintarEstado();
+    });
+  }
+
+  $('marcar').addEventListener('click', function () {
+    var campo = $('sitio');
+    var donde = campo.value.trim();
+    if (!donde) { campo.focus(); return; }
+    anotar('sitio', donde);
+    campo.blur();
+  });
+
+  $('sitio').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); $('marcar').click(); }
+  });
+
+  $('copiar').addEventListener('click', function () {
+    var boton = $('copiar');
+    var cab = 'Medicion de red - ' + new Date(arranque).toLocaleString('es-HN') + '\n' +
+      'Cortes: ' + cortes.length + ' - El mas largo: ' +
+      (cortes.length ? duracion(Math.max.apply(null, cortes)) : '0 s') + '\n\n';
+    var cuerpo = registro.slice().reverse().map(function (e) {
+      var que = e.tipo;
+      while (que.length < 6) que += ' ';
+      return reloj(e.t) + '  ' + que + '  ' + e.texto;
+    }).join('\n');
+    navigator.clipboard.writeText(cab + cuerpo).then(function () {
+      boton.textContent = 'Copiado';
+      setTimeout(function () { boton.textContent = 'Copiar'; }, 1500);
+    }).catch(function () {
+      boton.textContent = 'No se pudo';
+      setTimeout(function () { boton.textContent = 'Copiar'; }, 1500);
+    });
+  });
+
+  var cerrojo = null;
+  $('pantalla').addEventListener('click', function () {
+    var boton = $('pantalla');
+    if (!navigator.wakeLock) { boton.textContent = 'No se puede'; boton.disabled = true; return; }
+    navigator.wakeLock.request('screen').then(function (c) {
+      cerrojo = c;
+      boton.textContent = 'Pantalla fija';
+      boton.disabled = true;
+    }).catch(function () {
+      boton.textContent = 'No se puede';
+      boton.disabled = true;
+    });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (cerrojo && document.visibilityState === 'visible') {
+      navigator.wakeLock.request('screen').then(function (c) { cerrojo = c; }).catch(function () {});
+    }
+  });
+
+  anotar('red', 'empezó la medición · ' + describirRed());
+  pintarEstado();
+  pintarCifras();
+  probar();
+  setInterval(probar, CADA);
+  setInterval(function () { pintarCifras(); pintarEstado(); }, 250);
+})();
+</script>
+</body>
+</html>
