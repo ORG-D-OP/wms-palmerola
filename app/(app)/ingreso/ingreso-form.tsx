@@ -188,6 +188,17 @@ export function IngresoForm({
   const dock = docks.find((d) => d.id === dockId) ?? null
 
   /**
+   * Escogerlo en la lista no es estar parado ahí: dónde está la persona lo dice su turno.
+   *
+   * Mientras siga en pie la pregunta de pasarse, no se abre ningún camión. Si no, se recibe en
+   * un andén que no es el suyo y las tareas de guardar que eso crea le caen a la cola de otro.
+   */
+  const enElAnden = dock !== null && (dock.code === anden || movido?.anden === dock.code)
+
+  /** Hay andén escogido pero la persona todavía no ha dicho que se pasa a él. */
+  const faltaPasarse = dock !== null && !enElAnden
+
+  /**
    * Los camiones de este andén y de ningún otro: el camión es del andén, no de quien lo abrió.
    *
    * La lista la arma el servidor. Antes bajaban los de toda la bodega y la pantalla se quedaba
@@ -359,7 +370,7 @@ export function IngresoForm({
           Escoger andén aquí no mueve a nadie: se lo ofrece. El andén del turno decide qué cola
           le da trabajo, así que pasarlo sin preguntar le metería un filtro que no pidió.
         */}
-        {dock && dock.code !== anden && movido?.anden !== dock.code ? (
+        {faltaPasarse ? (
           <div className="flex flex-col gap-2 rounded-xl bg-celeste/15 p-3 text-sm">
             <p>
               {anden
@@ -375,6 +386,12 @@ export function IngresoForm({
             >
               {pending ? 'Pasando...' : `Sí, pásame a ${nombrePosicion(dock.code)}`}
             </button>
+            {/*
+              Aquí y no al pie: la base se niega a moverte si llevas algo empezado, y ese
+              mensaje es lo único que explica por qué la pantalla no te deja seguir. Al fondo
+              quedaba fuera de vista, debajo de la lista de camiones.
+            */}
+            {error ? <Aviso>{error}</Aviso> : null}
           </div>
         ) : null}
 
@@ -389,22 +406,30 @@ export function IngresoForm({
           </p>
         ) : null}
 
-        <ScanInput
-          label="Pedido del comprobante de carga"
-          disabled={pending || !dock}
-          onScan={(codigo) => {
-            limpiar()
-            cargar(codigo)
-          }}
-          formato="pedido"
-        />
-        {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
-
-        <p className="text-sm text-azul/60">
-          {dock
-            ? 'Son los ocho dígitos de la página que trae la lista de productos. Se abre una vez por camión; después solo se escanean las etiquetas de los pallets.'
-            : SIN_ANDEN}
-        </p>
+        {/*
+          El escaneo no se enseña apagado: mientras falte andén o falte confirmarlo, lo que
+          hay que hacer está arriba, y un campo gris con la cámara muerta sólo distrae.
+        */}
+        {enElAnden ? (
+          <>
+            <ScanInput
+              label="Pedido del comprobante de carga"
+              disabled={pending}
+              onScan={(codigo) => {
+                limpiar()
+                cargar(codigo)
+              }}
+              formato="pedido"
+            />
+            {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
+            <p className="text-sm text-azul/60">
+              Son los ocho dígitos de la página que trae la lista de productos. Se abre una vez
+              por camión; después solo se escanean las etiquetas de los pallets.
+            </p>
+          </>
+        ) : dock ? null : (
+          <p className="text-sm text-azul/60">{SIN_ANDEN}</p>
+        )}
 
         {/*
           Los de este andén y de ningún otro. Un andén aguanta varios camiones abiertos a la
@@ -431,7 +456,7 @@ export function IngresoForm({
                 <li key={a.pedido}>
                   <button
                     type="button"
-                    disabled={pending || !dock}
+                    disabled={pending || !enElAnden}
                     onClick={() => {
                       limpiar()
                       cargar(a.pedido)
@@ -480,7 +505,7 @@ export function IngresoForm({
                 <button
                   type="button"
                   onClick={() => setAbriendoCiego(true)}
-                  disabled={!dock}
+                  disabled={!enElAnden}
                   className={BOTON_SUAVE}
                 >
                   Llegó un camión sin aviso
@@ -494,7 +519,7 @@ export function IngresoForm({
           </div>
         ) : null}
 
-        {error ? <Aviso>{error}</Aviso> : null}
+        {error && !faltaPasarse ? <Aviso>{error}</Aviso> : null}
       </div>
     )
   }
