@@ -294,6 +294,13 @@ export function DespachoForm({
       setError('')
     })
 
+  /**
+   * Igual que en Ingreso: abrir la hoja del camión no es estar en su andén, y hasta que la
+   * persona diga que sí se pasa no se marca nada. El camión sin andén no tiene qué confirmar.
+   */
+  const enElAnden =
+    !camion.anden || anden === camion.anden || movido?.anden === camion.anden
+
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1 rounded-2xl border border-borde p-4">
@@ -324,7 +331,7 @@ export function DespachoForm({
         Se le dice y se le ofrece pasarse, como en Ingreso: el andén del turno decide qué cola
         le da trabajo, y moverlo callando le mete un filtro que no pidió.
       */}
-      {camion.anden && anden !== camion.anden && movido?.anden !== camion.anden ? (
+      {!enElAnden ? (
         <div className="flex flex-col gap-2 rounded-xl bg-celeste/15 p-3 text-sm">
           <p>
             Este camión carga en {nombrePosicion(camion.anden)}
@@ -368,7 +375,7 @@ export function DespachoForm({
         <>
           <ScanInput
             label="Escanea lo que va subiendo al camión"
-            disabled={pending}
+            disabled={pending || !enElAnden}
             onScan={marcar}
           />
           {aviso ? <Logro>{aviso}</Logro> : null}
