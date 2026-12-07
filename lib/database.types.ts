@@ -6076,6 +6076,32 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      existencia_resumen: {
+        Args: {
+          p_clase?: string
+          p_donde?: string
+          p_solo?: string
+          p_texto?: string
+          p_vence_en?: number
+          p_zona?: string
+        }
+        Returns: {
+          apartadas: number
+          clase: string
+          dias: number
+          disponibles: number
+          lotes: number
+          pallets: number
+          por_caja: number
+          posiciones: number
+          product_id: string
+          producto: string
+          proximo: string
+          renglones: number
+          sku: string
+          unidades: number
+        }[]
+      }
       falta_del_camion: { Args: { p_order_id: string }; Returns: number }
       faltante_de_despachos: {
         Args: Record<PropertyKey, never>
