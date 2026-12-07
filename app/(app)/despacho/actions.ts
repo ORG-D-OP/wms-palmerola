@@ -26,6 +26,9 @@ export type Linea = {
   desde: string[]
 }
 
+/** Un marchamo puesto: el plastiquito con su numero, quien lo puso y a que hora. */
+export type Marchamo = { codigo: string; puso: string; cuando: string }
+
 export type Camion = {
   id: string
   code: string
@@ -39,6 +42,8 @@ export type Camion = {
   surtido: number
   pendientes: number
   detalle: Linea[]
+  /** Los marchamos con que se va a cerrar. Vacío en los camiones de antes del 07/12/2026. */
+  marchamos: Marchamo[]
 }
 
 type Fail = { ok: false; error: string }
@@ -191,6 +196,58 @@ export async function corregirCantidad(
   return cargar(supabase, orderId)
 }
 
+/**
+ * Anotar un marchamo.
+ *
+ * El aviso de «ese número ya salió en otro camión» se devuelve y no se lanza: un marchamo es
+ * de un solo uso, así que repetido es casi siempre un dígito mal leído, pero rechazarlo
+ * dejaría al chequeador con un camión que no puede cerrar por un número que tiene en la mano.
+ */
+export async function ponerMarchamo(
+  id: string,
+  codigo: string,
+): Promise<{ ok: true; camion: Camion; aviso: string } | Fail> {
+  await requirePermission('despachos:administrar')
+
+  const parsed = Codigo.safeParse(codigo)
+  if (!parsed.success) return { ok: false, error: 'Escribe o escanea el número del marchamo.' }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc('poner_marchamo', {
+    p_order_id: id,
+    p_codigo: parsed.data,
+  })
+  if (error) return fallo(error)
+
+  const puesto = data?.[0]
+  const recargado = await cargar(supabase, id)
+  if (!recargado.ok) return recargado
+
+  return {
+    ...recargado,
+    aviso: puesto?.repetido
+      ? `Ojo: el marchamo ${parsed.data} ya salió en el camión ${puesto.en_el_camion}. Queda anotado, pero revísalo.`
+      : `Marchamo ${parsed.data} anotado.`,
+  }
+}
+
+/** Quitar uno mal tecleado, mientras el camión no haya salido. */
+export async function quitarMarchamo(
+  id: string,
+  codigo: string,
+): Promise<{ ok: true; camion: Camion } | Fail> {
+  await requirePermission('despachos:administrar')
+
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc('quitar_marchamo', {
+    p_order_id: id,
+    p_codigo: codigo,
+  })
+  if (error) return fallo(error)
+
+  return cargar(supabase, id)
+}
+
 export async function despachar(
   id: string,
   nota?: string,
@@ -211,8 +268,11 @@ export async function despachar(
 type Supabase = Awaited<ReturnType<typeof createSupabaseServerClient>>
 
 async function cargar(supabase: Supabase, id: string): Promise<{ ok: true; camion: Camion } | Fail> {
-  const [{ data: resumen, error: errorResumen }, { data: lineas, error: errorLineas }] =
-    await Promise.all([
+  const [
+    { data: resumen, error: errorResumen },
+    { data: lineas, error: errorLineas },
+    { data: marchamos },
+  ] = await Promise.all([
       supabase.from('despacho_progreso').select('*').eq('id', id).maybeSingle(),
       supabase
         .from('order_line')
@@ -221,6 +281,7 @@ async function cargar(supabase: Supabase, id: string): Promise<{ ok: true; camio
         )
         .eq('order_id', id)
         .order('line_no'),
+      supabase.rpc('marchamos_del_camion', { p_order_id: id }),
     ])
 
   if (errorResumen) return fallo(errorResumen)
@@ -267,6 +328,7 @@ async function cargar(supabase: Supabase, id: string): Promise<{ ok: true; camio
       surtido: Number(resumen.surtido ?? 0),
       pendientes: resumen.pendientes ?? 0,
       detalle,
+      marchamos: marchamos ?? [],
     },
   }
 }

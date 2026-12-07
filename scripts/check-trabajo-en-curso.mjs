@@ -189,6 +189,9 @@ check(
 )
 
 await como(chequeador)
+// Con su marchamo, que desde la 0157 es lo que le falta a un camión para poder cerrarse. Aquí
+// da igual el número: lo que se mira es que el camión que salió no vuelva a la pantalla.
+await db.query(`select poner_marchamo($1, 'MARCH-CURSO')`, [camion])
 await db.query(`update sales_order set status = 'SHIPPED', shipped_at = now() where id = $1`, [
   camion,
 ])

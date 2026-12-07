@@ -6222,6 +6222,7 @@ export type Database = {
           entregas: string[]
           id: string
           lineas: number
+          marchamos: string[]
           minutos: number
           nota: string
           pedidas: number
@@ -6444,6 +6445,14 @@ export type Database = {
           sku: string
         }[]
       }
+      marchamos_del_camion: {
+        Args: { p_order_id: string }
+        Returns: {
+          codigo: string
+          cuando: string
+          puso: string
+        }[]
+      }
       mandar_al_desguace: {
         Args: {
           p_cajas?: number
@@ -6504,6 +6513,13 @@ export type Database = {
         }
       }
       planta: { Args: Record<PropertyKey, never>; Returns: Json }
+      poner_marchamo: {
+        Args: { p_codigo: string; p_order_id: string }
+        Returns: {
+          en_el_camion: string
+          repetido: boolean
+        }[]
+      }
       poner_anden: {
         Args: { p_anden: string; p_order_id: string }
         Returns: undefined
@@ -6746,6 +6762,10 @@ export type Database = {
         }[]
       }
       rechazar_registro: { Args: { p_id: string }; Returns: undefined }
+      quitar_marchamo: {
+        Args: { p_codigo: string; p_order_id: string }
+        Returns: undefined
+      }
       recibir_del_documento: {
         Args: {
           p_barcode?: string

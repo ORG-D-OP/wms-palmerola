@@ -24,13 +24,14 @@ export default async function DespachoDelHistorico({
   const { id } = await params
   const supabase = await createSupabaseServerClient()
 
-  const [{ data: camion }, { data: lineas }] = await Promise.all([
+  const [{ data: camion }, { data: lineas }, { data: marchamos }] = await Promise.all([
     supabase
       .from('despacho_progreso')
       .select('id, code, transporte, entregas, customer, status, anden, lineas, pedido, surtido')
       .eq('id', id)
       .maybeSingle(),
     supabase.rpc('detalle_de_despacho', { p_order_id: id }),
+    supabase.rpc('marchamos_del_camion', { p_order_id: id }),
   ])
 
   if (!camion) notFound()
@@ -64,6 +65,30 @@ export default async function DespachoDelHistorico({
           </p>
         ) : null}
       </div>
+
+      {/*
+        Con qué marchamos se cerró, y quién los puso. Es lo primero que se mira cuando un
+        cliente dice que el camión llegó abierto, y de los camiones de antes del 07/12/2026 no
+        se dice nada en lugar de decir que no llevaban: no había dónde anotarlo.
+      */}
+      {(marchamos ?? []).length > 0 ? (
+        <div className="flex flex-col gap-1 rounded-xl bg-azul-08 p-3 text-sm">
+          <span className="text-azul/60">
+            {plural((marchamos ?? []).length, 'Marchamo', 'Marchamos')}
+          </span>
+          {(marchamos ?? []).map((m) => (
+            <span key={m.codigo} className="tabular-nums">
+              {m.codigo}
+              {[m.puso, m.cuando].filter(Boolean).length > 0 ? (
+                <span className="text-azul/60">
+                  {' '}
+                  · {[m.puso, m.cuando].filter(Boolean).join(' · ')}
+                </span>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <dl className="grid grid-cols-3 gap-3 text-sm">
         {[
