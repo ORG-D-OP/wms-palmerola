@@ -285,8 +285,54 @@ check(
   `la hora viene armada y no en crudo (${contado?.recibido})`,
 )
 
+// --- quien recibio y quien chequeo (0156) ---------------------------------------------------
+
+check(
+  camion.recibieron === 'Jefa de Bodega',
+  `el camion dice quien lo bajo (${camion.recibieron})`,
+)
+check(
+  contado.recibio === 'Jefa de Bodega',
+  `y cada pallet dice quien lo conto (${contado?.recibio})`,
+)
+check(
+  pallets.find((p) => p.no_llego).recibio === null,
+  'el que no llego no tiene quien lo reciba, y no se le inventa uno',
+)
+
+/*
+  Corregir las cajas despues no le cambia el dueño al recibo: el que lo bajo y lo conto es el
+  que responde por el, aunque el jefe corrija el numero una hora mas tarde.
+*/
+const { id: otraPersona } = await one(
+  `insert into auth.users (email) values ('aux@ejemplo.test') returning id`,
+)
+await db.query(
+  `update profile set is_active = true, approved_at = now(), role = 'auxiliar',
+     full_name = 'Auxiliar Dos' where id = '${otraPersona}'`,
+)
+await db.query(`select set_config('request.jwt.claim.sub', '${otraPersona}', false)`)
+await db.query(
+  `update inbound_pallet set received_cases = 11 where doc_id = $1 and pallet_code = 'SN-0001'`,
+  [cerrado],
+)
+const trasCorregir = await one(
+  `select pr.full_name from inbound_pallet p join profile pr on pr.id = p.received_by
+   where p.doc_id = $1 and p.pallet_code = 'SN-0001'`,
+  [cerrado],
+)
+check(
+  trasCorregir.full_name === 'Jefa de Bodega',
+  `corregir las cajas no le cambia el dueño al recibo (${trasCorregir?.full_name})`,
+)
+await db.query(`select set_config('request.jwt.claim.sub', '${jefe}', false)`)
+
 const lineas = await todas(`select * from detalle_de_despacho($1)`, [salido])
 check(lineas.length === 2, `el desglose del despacho trae sus dos lineas (${lineas.length})`)
+check(
+  lineas[0].chequeo === 'Jefa de Bodega',
+  `y quien firmo cada linea, no solo quien chequeo el camion (${lineas[0]?.chequeo})`,
+)
 check(
   Number(lineas[0].pedidas) === 240 && Number(lineas[0].subieron) === 240,
   'la linea corregida dice lo pedido y lo que subio',

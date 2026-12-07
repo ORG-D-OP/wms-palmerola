@@ -39,6 +39,8 @@ export function RenglonDeIngreso({
     productos: number
     minutos: number | null
     nota: string | null
+    /** Quien lo bajo y lo conto. En blanco en lo anterior al 07/12/2026. */
+    recibieron: string | null
   }
 }) {
   const descuadre = Number(camion.cajas_contadas) - Number(camion.cajas_hoja)
@@ -80,6 +82,7 @@ export function RenglonDeIngreso({
         {camion.sin_aviso ? <span>llegó sin aviso</span> : null}
         {camion.estado !== 'CLOSED' ? <span>sin cerrar</span> : null}
         {tardo ? <span>{tardo}</span> : null}
+        {camion.recibieron ? <span>recibió {camion.recibieron}</span> : null}
       </div>
 
       {camion.nota ? <p className="text-sm text-azul/60">«{camion.nota}»</p> : null}
