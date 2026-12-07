@@ -66,7 +66,7 @@ async function camionEn(code, anden) {
   return id
 }
 
-const enCinco = await camionEn('T-500', 'AND-05')
+await camionEn('T-500', 'AND-05')
 const enSiete = await camionEn('T-700', 'AND-07')
 
 // --- 1. los dos salen, cada uno en su anden ---------------------------------------------
@@ -79,9 +79,9 @@ check(
   'y cada uno con el anden en el que esta',
 )
 
-const cinco = await todas(`select * from camiones_en_despacho('AND-05')`)
 check(
-  cinco.length === 1 && cinco[0].transporte === 'T-500',
+  (await todas(`select * from camiones_en_despacho('AND-05')`)).length === 1 &&
+    (await todas(`select * from camiones_en_despacho('AND-05')`))[0].transporte === 'T-500',
   'pidiendo un anden sale solo el de ese anden',
 )
 check(

@@ -139,12 +139,24 @@ export async function abrirEnAnden(
   return cargar(supabase, id)
 }
 
-/** Los camiones abiertos, de todos los andenes: la lista los reparte por andén. */
-export async function camionesEnDespacho(): Promise<EnDespacho[]> {
+/**
+ * Los camiones abiertos, de todos los andenes: la lista los reparte por andén.
+ *
+ * **Devuelve el fallo en vez de tragárselo**, y esto costó una pantalla mintiendo. Con la
+ * migración sin aplicar, la función no existía, la consulta fallaba y aquí se devolvía una
+ * lista vacía: el andén 5, con su camión abierto, decía «no hay ningún camión abierto en
+ * Andén 5». Un andén vacío y una consulta rota no se pueden ver igual, porque lo primero se
+ * cree y lo segundo se arregla.
+ */
+export async function camionesEnDespacho(): Promise<{
+  camiones: EnDespacho[]
+  error: string | null
+}> {
   await requirePermission('inventario:mover')
   const supabase = await createSupabaseServerClient()
-  const { data } = await supabase.rpc('camiones_en_despacho', {})
-  return data ?? []
+  const { data, error } = await supabase.rpc('camiones_en_despacho', {})
+  if (error) return { camiones: [], error: fallo(error).error }
+  return { camiones: data ?? [], error: null }
 }
 
 /**
@@ -314,7 +326,7 @@ async function cargar(supabase: Supabase, id: string): Promise<{ ok: true; camio
   const [
     { data: resumen, error: errorResumen },
     { data: lineas, error: errorLineas },
-    { data: marchamos },
+    { data: marchamos, error: errorMarchamos },
   ] = await Promise.all([
       supabase.from('despacho_progreso').select('*').eq('id', id).maybeSingle(),
       supabase
@@ -329,6 +341,9 @@ async function cargar(supabase: Supabase, id: string): Promise<{ ok: true; camio
 
   if (errorResumen) return fallo(errorResumen)
   if (errorLineas) return fallo(errorLineas)
+  // Y los marchamos: si esto falla, el camión parecería no llevar ninguno, que es lo que
+  // decide si puede cerrarse. Un fallo no se puede leer como «no lleva».
+  if (errorMarchamos) return fallo(errorMarchamos)
   if (!resumen) return { ok: false, error: 'Ese camión ya no existe.' }
 
   const detalle: Linea[] = (lineas ?? []).map((l) => ({

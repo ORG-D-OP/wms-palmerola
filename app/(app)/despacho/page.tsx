@@ -41,7 +41,8 @@ export default async function DespachoPage() {
       <DespachoForm
         deAnden={can(user.roles, 'despachos:administrar')}
         enCurso={enCurso ?? null}
-        abiertos={abiertos}
+        abiertos={abiertos.camiones}
+        falloLista={abiertos.error}
         anden={user.anden}
         andenes={(andenes ?? []).map((a) => a.anden).filter((a): a is string => a !== null)}
       />
