@@ -207,6 +207,24 @@ check(
 
 // --- 5. quien lo puso y a que hora -------------------------------------------------------
 
+// Los tres de un golpe, en una sola transaccion. Asi se metieron al probar la 0157 contra la
+// base y volvieron al reves: `now()` es la hora de arranque de la transaccion, asi que las tres
+// filas quedaban con la misma hora y el orden no lo decidia nadie. Desde la pantalla cada
+// marchamo es su propia llamada, pero una pantalla que deje escribir los tres y guardar los
+// meteria asi, y el orden de los marchamos es el orden de las puertas.
+const deUnGolpe = await camionListo('T-104')
+await db.query(`begin`)
+await one(`select * from poner_marchamo($1, 'B-1')`, [deUnGolpe])
+await one(`select * from poner_marchamo($1, 'B-2')`, [deUnGolpe])
+await one(`select * from poner_marchamo($1, 'B-3')`, [deUnGolpe])
+await db.query(`commit`)
+check(
+  (await todas(`select * from marchamos_del_camion($1)`, [deUnGolpe]))
+    .map((m) => m.codigo)
+    .join(' ') === 'B-1 B-2 B-3',
+  'tres marchamos metidos en la misma transaccion salen en el orden en que se pusieron',
+)
+
 const lista = await todas(`select * from marchamos_del_camion($1)`, [tresCamion])
 check(lista.length === 3, 'los tres marchamos salen')
 check(
