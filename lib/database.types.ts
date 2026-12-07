@@ -402,6 +402,7 @@ export type Database = {
         Row: {
           codigo: string
           id: string
+          orden: number
           order_id: string
           puesto_at: string
           puesto_by: string | null
@@ -410,6 +411,7 @@ export type Database = {
         Insert: {
           codigo: string
           id?: string
+          orden?: never
           order_id: string
           puesto_at?: string
           puesto_by?: string | null
@@ -417,6 +419,7 @@ export type Database = {
         Update: {
           codigo?: string
           id?: string
+          orden?: never
           order_id?: string
           puesto_at?: string
           puesto_by?: string | null
