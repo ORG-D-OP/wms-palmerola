@@ -1524,6 +1524,8 @@ export type Database = {
           checked_at: string | null
           checked_by: string | null
           checked_qty_base: number | null
+          corregido_at: string | null
+          corregido_by: string | null
           id: string
           line_no: number
           order_id: string
@@ -1536,6 +1538,8 @@ export type Database = {
           checked_at?: string | null
           checked_by?: string | null
           checked_qty_base?: number | null
+          corregido_at?: string | null
+          corregido_by?: string | null
           id?: string
           line_no: number
           order_id: string
@@ -1547,6 +1551,8 @@ export type Database = {
           checked_at?: string | null
           checked_by?: string | null
           checked_qty_base?: number | null
+          corregido_at?: string | null
+          corregido_by?: string | null
           id?: string
           line_no?: number
           order_id?: string
@@ -1565,6 +1571,20 @@ export type Database = {
           {
             foreignKeyName: "order_line_checked_by_fkey"
             columns: ["checked_by"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_line_corregido_by_fkey"
+            columns: ["corregido_by"]
+            isOneToOne: false
+            referencedRelation: "disponibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "order_line_corregido_by_fkey"
+            columns: ["corregido_by"]
             isOneToOne: false
             referencedRelation: "profile"
             referencedColumns: ["id"]
