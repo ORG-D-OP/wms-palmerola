@@ -7264,6 +7264,7 @@ export type Database = {
         | "inventarios"
         | "admin"
         | "solo_lectura"
+        | "jefe_almacen"
       weight_category: "LIGERO" | "MEDIO" | "PESADO"
       zone_type:
         | "rack"
@@ -7461,6 +7462,7 @@ export const Constants = {
         "inventarios",
         "admin",
         "solo_lectura",
+        "jefe_almacen",
       ],
       weight_category: ["LIGERO", "MEDIO", "PESADO"],
       zone_type: ["rack", "floor", "staging", "dock", "quarantine", "returns"],
