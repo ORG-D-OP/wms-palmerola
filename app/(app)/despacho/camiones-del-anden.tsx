@@ -50,7 +50,9 @@ export function CamionesDelAnden({
         <p className="text-sm text-azul/60">¿En qué andén estás?</p>
         {/* El del turno primero y marcado: en una fila de botones iguales el de uno no se
             encuentra de un vistazo. */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {/* Tres por fila y el nombre de una pieza: a cuatro, «Andén 7 · 1» partia el nombre
+            en dos lineas y el boton parecia roto. */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {[...andenes]
             .sort((a, b) => Number(b === anden) - Number(a === anden))
             .map((donde) => (
@@ -59,11 +61,17 @@ export function CamionesDelAnden({
                 type="button"
                 disabled={pending || donde === anden}
                 onClick={() => onAnden(donde)}
-                className={`${donde === anden ? BOTON : BOTON_SUAVE} disabled:opacity-100`}
+                className={`${donde === anden ? BOTON : BOTON_SUAVE} whitespace-nowrap disabled:opacity-100`}
               >
                 {nombrePosicion(donde)}
                 {cuantos(donde) > 0 ? (
-                  <span className="tabular-nums"> · {cuantos(donde)}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-sm tabular-nums ${
+                      donde === anden ? 'bg-white/20' : 'bg-azul-08'
+                    }`}
+                  >
+                    {cuantos(donde)}
+                  </span>
                 ) : null}
               </button>
             ))}
