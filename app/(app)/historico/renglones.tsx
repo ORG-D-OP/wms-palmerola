@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { plural } from '@/lib/plural'
+import { palabra, plural } from '@/lib/plural'
 import { nombrePosicion } from '@/lib/posiciones'
 
 const numero = (n: number) => Math.round(n).toLocaleString('es-HN')
@@ -161,7 +161,8 @@ export function RenglonDeDespacho({
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-azul/70">
         <span>
-          {camion.chequeadas} de {plural(camion.lineas, 'línea', 'líneas')} chequeadas
+          {camion.chequeadas} de {plural(camion.lineas, 'línea', 'líneas')}{' '}
+          {palabra(camion.lineas, 'chequeada', 'chequeadas')}
         </span>
         {camion.productos > 0 ? <span>{plural(camion.productos, 'producto', 'productos')}</span> : null}
         {paradas.length > 0 ? <span>{plural(paradas.length, 'parada', 'paradas')}</span> : null}
