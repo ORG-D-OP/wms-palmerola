@@ -41,31 +41,11 @@ import { nombrePosicion } from '@/lib/posiciones'
  * Y el chequeo es de uno: el que sube el producto no es el que lo comprueba. Quien no chequea
  * ve la hoja entera —la necesita para saber qué cargar— pero sin la caja de escaneo.
  */
-/** Un camión que está cargándose ahora mismo, de quien sea. */
-export type Abierto = {
-  id: string
-  code: string
-  anden: string | null
-  lineas: number
-  pedido: number
-  surtido: number
-}
-
-/** Un camión que SAP mandó y que nadie ha abierto todavía. */
-export type PorCargar = {
-  id: string
-  code: string
-  cliente: string | null
-  lineas: number
-}
-
 export function DespachoForm({
   deAnden,
   abierto,
   anden,
   andenes,
-  abiertos,
-  porCargar,
 }: {
   /** Si esta persona es la que chequea el andén: marca líneas, corrige cantidades y cierra. */
   deAnden: boolean
@@ -73,14 +53,8 @@ export function DespachoForm({
   abierto: Camion | null
   /** El andén del turno. Es el que viene primero cuando hay que elegir. */
   anden: string | null
+  /** Los andenes de carga, para preguntar en cuál está el camión que se acaba de escanear. */
   andenes: string[]
-  /**
-   * Todos los que están a medias, el de su andén primero. Sin esta lista, seguir con el
-   * camión del compañero pedía tener su hoja en la mano.
-   */
-  abiertos: Abierto[]
-  /** Los que SAP mandó y no ha abierto nadie, del último que apareció hacia atrás. */
-  porCargar: PorCargar[]
 }) {
   const [camion, setCamion] = useState<Camion | null>(abierto)
   const [aviso, setAviso] = useState('')
@@ -99,21 +73,6 @@ export function DespachoForm({
   const [cerrandoCorto, setCerrandoCorto] = useState(false)
   const [cerrando, setCerrando] = useState(false)
   const [pending, empezar] = useTransition()
-
-  // Los andenes que tienen más de un camión abierto a la vez.
-  const apilados = Object.entries(
-    abiertos.reduce<Record<string, number>>((cuenta, a) => {
-      if (a.anden) cuenta[a.anden] = (cuenta[a.anden] ?? 0) + 1
-      return cuenta
-    }, {}),
-  ).filter(([, cuantos]) => cuantos > 1)
-
-  /** De las listas se abre por id: el camión ya está identificado, no hay nada que buscar. */
-  const abrirPorId = (id: string) =>
-    empezar(async () => {
-      setError('')
-      resolver(await recargarDespacho(id))
-    })
 
   function resolver(respuesta: Awaited<ReturnType<typeof buscarDespacho>>) {
     if (respuesta.ok) {
@@ -140,67 +99,6 @@ export function DespachoForm({
           surtido entre los que estén en el andén.
         </p>
         {error ? <Aviso>{error}</Aviso> : null}
-
-        {abiertos.length > 0 ? (
-          <section className="flex flex-col gap-2 border-t border-borde pt-5">
-            <span className={ETIQUETA}>Camiones cargándose</span>
-
-            {/*
-              Un andén es un sitio donde cabe un camión. No se impide —uno de ayer sin cerrar
-              no puede dejar el andén muerto hoy— pero se le pone delante al que está mirando,
-              porque dos camiones abiertos en el mismo andén mandan producto al mismo sitio.
-            */}
-            {apilados.length > 0 ? (
-              <p className="rounded-xl bg-celeste/15 p-3 text-sm">
-                {apilados
-                  .map(([donde, cuantos]) => `${nombrePosicion(donde)}: ${cuantos} camiones`)
-                  .join(' · ')}
-                . En un andén cabe un camión: si alguno ya se fue, ciérralo.
-              </p>
-            ) : null}
-
-            <ul className="flex flex-col divide-y divide-borde">
-              {abiertos.map((a) => (
-                <li key={a.id}>
-                  <Fila
-                    code={a.code}
-                    disabled={pending}
-                    onClick={() => abrirPorId(a.id)}
-                    pie={`${a.anden ? nombrePosicion(a.anden) : 'sin andén'} · ${porciento(
-                      a.surtido,
-                      a.pedido,
-                    )} % surtido · ${plural(a.lineas, 'línea', 'líneas')}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {porCargar.length > 0 ? (
-          <section className="flex flex-col gap-2 border-t border-borde pt-5">
-            <span className={ETIQUETA}>Camiones por cargar</span>
-
-            <ul className="flex flex-col divide-y divide-borde">
-              {porCargar.map((c) => (
-                <li key={c.id}>
-                  <Fila
-                    code={c.code}
-                    disabled={pending}
-                    onClick={() => abrirPorId(c.id)}
-                    // El cliente sólo cuando lo hay: el ZRDT lo trae en blanco en casi
-                    // todos, y veinticinco renglones diciendo «sin cliente» no informan.
-                    pie={`${c.cliente ? `${c.cliente} · ` : ''}${plural(
-                      c.lineas,
-                      'línea',
-                      'líneas',
-                    )}`}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
       </div>
     )
   }
@@ -225,8 +123,9 @@ export function DespachoForm({
         </p>
 
         {/*
-          El del turno primero y marcado: casi siempre es ése, y en una lista de veinticuatro
-          botones iguales el de uno no se encuentra de un vistazo.
+          El del turno primero y marcado: casi siempre es ése, y en una fila de botones
+          iguales el de uno no se encuentra de un vistazo. Son los andenes de carga, que hoy
+          son ocho de los diecisiete activos.
         */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[...andenes]
@@ -542,32 +441,6 @@ export function DespachoForm({
 
       {error ? <Aviso>{error}</Aviso> : null}
     </div>
-  )
-}
-
-/** Un camión de las listas: el número grande y debajo cómo va. */
-function Fila({
-  code,
-  pie,
-  disabled,
-  onClick,
-}: {
-  code: string
-  pie: string
-  disabled: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-baseline gap-3 py-2 text-left"
-    >
-      <span className="font-mono tabular-nums">{code}</span>
-      <span className="min-w-0 flex-1 text-xs text-azul/60">{pie}</span>
-      <Icon name="chevron_right" className="!text-[18px] shrink-0" />
-    </button>
   )
 }
 
