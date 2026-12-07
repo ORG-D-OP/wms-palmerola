@@ -12,10 +12,13 @@ import {
   chequear,
   corregirCantidad,
   despachar,
+  ponerMarchamo,
+  quitarMarchamo,
   recargarDespacho,
   type Camion,
   type Linea,
 } from './actions'
+import { Marchamos } from './marchamos'
 import { cambiarAnden } from '../turno/actions'
 import { plural } from '@/lib/plural'
 import { desglose, textoCajas } from '@/lib/cajas'
@@ -161,6 +164,14 @@ export function DespachoForm({
    * chequeado: es justo lo que pasa cuando el chequeador baja una cantidad. Eso pide razón.
    */
   const corto = camion.detalle.some((l) => (l.arriba ?? l.surtido) < l.pedido)
+  /**
+   * Y sin marchamos no sale, ni completo ni corto ni forzado.
+   *
+   * La base lo rechaza igual —es un disparador, no una regla de pantalla—, pero el botón se
+   * apaga y lo dice: estrellar al chequeador contra un error cuando la pantalla ya sabía que
+   * faltaba es lo mismo que no avisarle.
+   */
+  const sinMarchamos = camion.marchamos.length === 0
 
   const marcar = (codigo: string) =>
     empezar(async () => {
@@ -172,6 +183,28 @@ export function DespachoForm({
       setCamion(res.camion)
       setAviso(res.aviso)
       setErrorEscaneo('')
+      setError('')
+    })
+
+  const anotarMarchamo = (codigo: string) =>
+    empezar(async () => {
+      const res = await ponerMarchamo(camion.id, codigo)
+      if (!res.ok) {
+        setAviso('')
+        return setErrorEscaneo(res.error)
+      }
+      setCamion(res.camion)
+      setAviso(res.aviso)
+      setErrorEscaneo('')
+      setError('')
+    })
+
+  const sacarMarchamo = (codigo: string) =>
+    empezar(async () => {
+      const res = await quitarMarchamo(camion.id, codigo)
+      if (!res.ok) return setError(res.error)
+      setCamion(res.camion)
+      setAviso('')
       setError('')
     })
 
@@ -345,6 +378,29 @@ export function DespachoForm({
         ))}
       </ul>
 
+      {/*
+        Los marchamos, entre la hoja y el botón de cerrar, que es donde pasan: terminó de
+        chequear, los pone y cierra.
+
+        **Sale por los dos caminos a propósito.** El camión completo los pide aquí, y el que se
+        cierra sin todo los pide dentro de su propio formulario: si sólo apareciera cuando está
+        todo chequeado, el chequeador que tiene que sacar un camión corto se quedaría con un
+        camión que la base no le deja cerrar y ninguna caja donde anotar el marchamo. Eso era un
+        camino cerrado, y lo preguntó José antes de que yo lo escribiera.
+
+        Y una vez puestos se quedan a la vista, para poder quitar uno mal tecleado y para que el
+        camión que ya salió siga diciendo con qué se cerró.
+      */}
+      {completo || cerrandoCorto || camion.marchamos.length > 0 ? (
+        <Marchamos
+          marchamos={camion.marchamos}
+          editable={!despachado && deAnden && enElAnden}
+          pending={pending}
+          onPoner={anotarMarchamo}
+          onQuitar={sacarMarchamo}
+        />
+      ) : null}
+
       {!despachado && deAnden ? (
         cerrandoCorto ? (
           <form
@@ -366,7 +422,13 @@ export function DespachoForm({
               Lo que quedó apartado y sin surtir se suelta para otro camión, y la razón queda
               guardada en la hoja.
             </p>
-            <button type="submit" disabled={pending} className={BOTON}>
+            {sinMarchamos ? (
+              <p className="text-sm text-azul/60">
+                Y falta anotar el marchamo, ahí arriba: sin eso el camión no sale, salga
+                completo o corto.
+              </p>
+            ) : null}
+            <button type="submit" disabled={pending || sinMarchamos} className={BOTON}>
               {cerrando ? 'Cerrando...' : 'Cerrar el camión así'}
             </button>
             <button type="button" onClick={() => setCerrandoCorto(false)} className={BOTON_SUAVE}>
@@ -377,7 +439,7 @@ export function DespachoForm({
           <div className="flex flex-col gap-3">
             <button
               type="button"
-              disabled={pending || !completo}
+              disabled={pending || !completo || sinMarchamos}
               onClick={() => (corto ? setCerrandoCorto(true) : cerrar())}
               className={BOTON}
             >
@@ -399,7 +461,13 @@ export function DespachoForm({
                   Cerrarlo igual, sin todo
                 </button>
               </>
-            ) : corto ? (
+            ) : null}
+            {completo && sinMarchamos ? (
+              <p className="text-sm text-azul/60">
+                Falta anotar el marchamo con que se cierra el camión.
+              </p>
+            ) : null}
+            {completo && corto ? (
               <p className="text-sm text-azul/60">
                 Alguna línea sale con menos de lo que pedía. Al cerrarlo hay que decir por qué.
               </p>

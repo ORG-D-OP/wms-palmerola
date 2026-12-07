@@ -119,6 +119,8 @@ export function RenglonDeDespacho({
     nota: string | null
     abrio: string | null
     chequeo: string | null
+    /** Con qué marchamos se cerró. Vacío en los camiones de antes del 07/12/2026. */
+    marchamos: string[] | null
   }
 }) {
   const tardo = duracion(camion.minutos)
@@ -172,6 +174,16 @@ export function RenglonDeDespacho({
         {tardo ? <span>{tardo}</span> : null}
         {camion.chequeo ? <span>chequeó {camion.chequeo}</span> : null}
         {camion.abrio ? <span>abrió {camion.abrio}</span> : null}
+        {/*
+          El marchamo va con los demás datos y no en grande: se busca por él desde la caja de
+          arriba, y aquí lo que hace falta es poder confirmar de un vistazo que es ése.
+        */}
+        {(camion.marchamos ?? []).length > 0 ? (
+          <span className="tabular-nums">
+            {plural((camion.marchamos ?? []).length, 'marchamo', 'marchamos')}{' '}
+            {(camion.marchamos ?? []).join(' · ')}
+          </span>
+        ) : null}
       </div>
 
       {camion.nota ? <p className="text-sm text-azul/60">«{camion.nota}»</p> : null}

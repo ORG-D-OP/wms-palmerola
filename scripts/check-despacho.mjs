@@ -14,6 +14,17 @@ const falla = async (sql, params) =>
     (e) => e.message,
   )
 
+/**
+ * Ponerle un marchamo al camion, que desde la 0157 es lo que le falta para poder cerrarse.
+ *
+ * Va en un ayudante y no copiado en cada sitio porque es lo que de verdad pasa en el anden: el
+ * chequeador termina, pone el plastiquito y entonces cierra. Que el camion sin marchamo no
+ * salga, y por que, lo prueba `check-marchamos`.
+ */
+let marchamos = 0
+const marchamar = (camion) =>
+  one(`select * from poner_marchamo($1, $2)`, [camion, `MARCH-${++marchamos}`])
+
 const { id: jefe } = await one(
   `insert into auth.users (email) values ('jefe@ejemplo.test') returning id`,
 )
@@ -176,6 +187,7 @@ check(
 )
 
 await one(`select * from verificar_linea($1, 'P-1')`, [camion])
+await marchamar(camion)
 await one(`select despachar($1)`, [camion])
 const salido = await one(`select status, shipped_at from sales_order where id = $1`, [camion])
 check(salido.status === 'SHIPPED', 'el jefe cierra el camion')
@@ -423,6 +435,7 @@ const apartadoAntes = await one(
 )
 check(Number(apartadoAntes.n) === 60, 'antes de cerrar, lo del camion esta apartado')
 
+await marchamar(segundo)
 await one(`select despachar($1, true, 'no habia producto y el cliente lo recibe asi')`, [segundo])
 const cerrado = await one(`select status, ship_note from sales_order where id = $1`, [segundo])
 check(cerrado.status === 'SHIPPED', 'el camion sale incompleto cuando se decide que salga')
@@ -601,6 +614,7 @@ const surtidoC = await one(`select status from sales_order where id = $1`, [cami
 check(surtidoC.status === 'PICKED', 'con la ultima caja surtida si queda surtido')
 
 await one(`select * from verificar_linea($1, 'P-4')`, [camionC])
+await marchamar(camionC)
 await one(`select despachar($1)`, [camionC])
 const salioC = await one(`select status from sales_order where id = $1`, [camionC])
 check(salioC.status === 'SHIPPED', 'y sale completo, sin nota de excepcion')
@@ -687,11 +701,13 @@ check(
 )
 
 await one(`select * from verificar_linea($1, 'P-5')`, [camionE])
+await marchamar(camionE)
 await one(`select despachar($1)`, [camionE])
 const salioE = await one(`select status from sales_order where id = $1`, [camionE])
 check(salioE.status === 'SHIPPED', 'el camion de la caja desprendida sale')
 
 await one(`select * from verificar_linea($1, 'P-5')`, [camionF])
+await marchamar(camionF)
 await one(`select despachar($1)`, [camionF])
 const salioF = await one(`select status from sales_order where id = $1`, [camionF])
 check(salioF.status === 'SHIPPED', 'y el del resto del pallet tambien')
@@ -817,6 +833,7 @@ check(
 const noCompleto = await one(`select camion_completo($1) as c`, [camionPorCantidad])
 check(noCompleto?.c === false, 'y no cuenta como completo en la precision del dia')
 
+await marchamar(camionPorCantidad)
 await one(`select despachar($1, false, 'bajaron ocho cajas, no diez')`, [camionPorCantidad])
 const salioPorCantidad = await one(
   `select (select status from sales_order where id = $1) as status,
@@ -894,6 +911,7 @@ const antesDelSegundo = await one(
    where type = 'SHIP' and product_id = $1`,
   [tostada],
 )
+await marchamar(camionEnDosViajes)
 await one(`select despachar($1)`, [camionEnDosViajes])
 const salioEnteroEnDos = await one(
   `select (select coalesce(sum(qty_base), 0) from stock_movement
