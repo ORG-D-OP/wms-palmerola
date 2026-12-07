@@ -218,11 +218,18 @@ await one(`select * from poner_marchamo($1, 'B-1')`, [deUnGolpe])
 await one(`select * from poner_marchamo($1, 'B-2')`, [deUnGolpe])
 await one(`select * from poner_marchamo($1, 'B-3')`, [deUnGolpe])
 await db.query(`commit`)
+
+// Y con la misma hora a la fuerza, que es lo que fallo en el CI: el reloj no siempre
+// distingue tres inserciones seguidas, y una hora no es un orden.
+await db.query(
+  `update despacho_marchamo set puesto_at = '2026-12-07 20:00:00+00' where order_id = $1`,
+  [deUnGolpe],
+)
 check(
   (await todas(`select * from marchamos_del_camion($1)`, [deUnGolpe]))
     .map((m) => m.codigo)
     .join(' ') === 'B-1 B-2 B-3',
-  'tres marchamos metidos en la misma transaccion salen en el orden en que se pusieron',
+  'tres marchamos con la misma hora salen en el orden en que se pusieron, no al azar',
 )
 
 const lista = await todas(`select * from marchamos_del_camion($1)`, [tresCamion])
