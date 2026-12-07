@@ -227,6 +227,45 @@ check(
   'el que subio todo lo pedido deja de ser corto',
 )
 
+// --- lo que nadie chequeo no es cero (0155) -------------------------------------------------
+
+/*
+  El camion que salio sin que nadie chequeara una sola linea, y cuyos apartados ya no estan: de
+  ese no consta que subio. Decir «subio 0» y «faltaron todas» es inventarle un faltante a la
+  bodega. Pasa de verdad con cinco de los ocho camiones que han salido, porque el rastro que lo
+  contestaba se vacio el 3 de diciembre.
+*/
+const { id: aCiegas } = await one(
+  `insert into sales_order (code, customer, transporte, dock_door_id, status, released_at,
+     shipped_at, ship_note)
+   values ('PED-902', 'Despensa', '3946130', $1, 'SHIPPED', now() - interval '30 minutes',
+     now(), 'Solo subio un pallet') returning id`,
+  [anden2],
+)
+await db.query(
+  `insert into order_line (order_id, line_no, product_id, qty_base) values ($1, 1, $2, 960)`,
+  [aCiegas, producto],
+)
+
+const ciego = (await despachos({ anden: 'AND-04' }))[0]
+check(ciego !== undefined, 'el camion que salio sin chequear sigue saliendo en el historico')
+check(ciego.sin_dato === 1, `y dice de cuantas lineas no consta nada (${ciego?.sin_dato})`)
+check(Number(ciego.subieron) === 0, 'su suma de lo que subio es cero, porque no hay que sumar')
+check(
+  (await despachos({ solo: 'corto', anden: 'AND-04' })).length === 0,
+  'pero «salio corto» no lo señala: de ese no se sabe si fue corto o completo',
+)
+check(
+  (await despachos({ solo: 'sin_chequear', anden: 'AND-04' })).length === 1,
+  'y «salio sin chequear» si lo señala, que es lo que de verdad pasó',
+)
+
+const sinConstancia = await todas(`select * from detalle_de_despacho($1)`, [aCiegas])
+check(
+  sinConstancia[0].consta === false,
+  'y linea por linea lo dice con una columna, no con un cero',
+)
+
 // --- el desglose de cada camion -------------------------------------------------------------
 
 const pallets = await todas(`select * from detalle_de_ingreso($1)`, [cerrado])

@@ -5944,6 +5944,7 @@ export type Database = {
         Args: { p_order_id: string }
         Returns: {
           chequeada: boolean
+          consta: boolean
           desde: string[]
           linea: number
           pedidas: number
@@ -6207,6 +6208,7 @@ export type Database = {
           pedidas: number
           productos: number
           renglones: number
+          sin_dato: number
           subieron: number
           transporte: string
         }[]
