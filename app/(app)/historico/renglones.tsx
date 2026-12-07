@@ -67,8 +67,11 @@ export function RenglonDeIngreso({
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-azul/70">
+        {/* «0 de 0 pallets» parece una pantalla rota; lo que pasó es que se cerró vacío. */}
         <span>
-          {camion.recibidos} de {plural(camion.pallets, 'pallet', 'pallets')}
+          {camion.pallets === 0
+            ? 'cerrado sin recibir nada'
+            : `${camion.recibidos} de ${plural(camion.pallets, 'pallet', 'pallets')}`}
         </span>
         {camion.productos > 0 ? <span>{plural(camion.productos, 'producto', 'productos')}</span> : null}
         {camion.no_llegaron > 0 ? (
@@ -105,6 +108,8 @@ export function RenglonDeDespacho({
     lineas: number
     pedidas: number
     subieron: number
+    /** Líneas que salieron sin número de lo que subió. Si no es cero, `subieron` va corto. */
+    sin_dato: number
     productos: number
     chequeadas: number
     minutos: number | null
@@ -113,9 +118,17 @@ export function RenglonDeDespacho({
     chequeo: string | null
   }
 }) {
-  const falto = Number(camion.pedidas) - Number(camion.subieron)
   const tardo = duracion(camion.minutos)
   const paradas = camion.entregas ?? []
+
+  /*
+    De lo que no consta no se dice un número. Un camión que nadie chequeó y cuyos apartados ya
+    se consumieron no subió cero: no se sabe qué subió, y restarlo de lo pedido inventaba un
+    faltante. Pasa con cinco de los ocho camiones que han salido, porque el rastro que lo
+    contestaba se vació el 3 de diciembre.
+  */
+  const todoSinDato = camion.sin_dato >= camion.lineas && camion.lineas > 0
+  const falto = Number(camion.pedidas) - Number(camion.subieron)
 
   return (
     <Link href={`/historico/despacho/${camion.id}`} className="flex flex-col gap-1 py-3">
@@ -129,10 +142,20 @@ export function RenglonDeDespacho({
           </span>
         </span>
         <span className="shrink-0 text-right tabular-nums">
-          <span className="block">{numero(Number(camion.subieron))} unidades</span>
-          {falto > 0 ? (
-            <span className="block text-sm text-rojo">faltaron {numero(falto)}</span>
-          ) : null}
+          {todoSinDato ? (
+            <span className="block text-sm text-azul/60">sin dato de lo que subió</span>
+          ) : (
+            <>
+              <span className="block">{numero(Number(camion.subieron))} unidades</span>
+              {camion.sin_dato > 0 ? (
+                <span className="block text-sm text-azul/60">
+                  y {plural(camion.sin_dato, 'línea', 'líneas')} sin dato
+                </span>
+              ) : falto > 0 ? (
+                <span className="block text-sm text-rojo">faltaron {numero(falto)}</span>
+              ) : null}
+            </>
+          )}
         </span>
       </div>
 

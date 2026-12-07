@@ -37,7 +37,9 @@ export default async function DespachoDelHistorico({
 
   const filas = lineas ?? []
   const pedidas = filas.reduce((suma, l) => suma + Number(l.pedidas ?? 0), 0)
-  const subieron = filas.reduce((suma, l) => suma + Number(l.subieron ?? 0), 0)
+  const subieron = filas.reduce((suma, l) => suma + (l.consta ? Number(l.subieron ?? 0) : 0), 0)
+  // De las líneas sin número no se resta nada: no subieron cero, no se sabe qué subieron.
+  const sinDato = filas.filter((l) => !l.consta).length
   const falto = pedidas - subieron
 
   return (
@@ -66,8 +68,8 @@ export default async function DespachoDelHistorico({
       <dl className="grid grid-cols-3 gap-3 text-sm">
         {[
           ['Pedido', numero(pedidas)],
-          ['Subió', numero(subieron)],
-          ['Faltó', numero(Math.max(falto, 0))],
+          ['Subió', sinDato === filas.length && filas.length > 0 ? 'sin dato' : numero(subieron)],
+          ['Faltó', sinDato > 0 ? 'no consta' : numero(Math.max(falto, 0))],
         ].map(([titulo, valor]) => (
           <div key={titulo} className="flex flex-col gap-0.5 rounded-xl bg-azul-08 p-3">
             <span className="text-azul/60">{titulo}</span>
@@ -83,12 +85,25 @@ export default async function DespachoDelHistorico({
           <p className="text-sm text-azul/70">
             {plural(filas.length, 'línea', 'líneas')} ·{' '}
             {filas.filter((l) => l.chequeada).length} chequeadas
+            {sinDato > 0 ? ` · ${sinDato} sin dato de lo que subió` : ''}
           </p>
+
+          {/*
+            Dicho una vez y arriba, para que nadie lea los renglones creyendo que el hueco es
+            un cero. El rastro que lo contestaba se vació el 3 de diciembre.
+          */}
+          {sinDato > 0 ? (
+            <p className="rounded-xl bg-celeste/15 p-3 text-sm">
+              De {sinDato === filas.length ? 'ninguna línea' : `${sinDato} líneas`} consta qué
+              subió: nadie las chequeó, y lo que se surtió ya no queda registrado. No es que
+              subiera cero.
+            </p>
+          ) : null}
 
           <ul className="flex flex-col divide-y divide-borde">
             {filas.map((l) => {
               const porCaja = Number(l.por_caja ?? 1) || 1
-              const corta = Number(l.subieron ?? 0) < Number(l.pedidas ?? 0)
+              const corta = l.consta && Number(l.subieron) < Number(l.pedidas ?? 0)
               return (
                 <li key={l.linea} className="flex flex-col gap-1 py-3">
                   <div className="flex items-baseline gap-3">
@@ -100,10 +115,10 @@ export default async function DespachoDelHistorico({
                     </span>
                     <span className="shrink-0 text-right tabular-nums">
                       <span className="block">
-                        {textoCajas(Number(l.subieron ?? 0), porCaja)}
+                        {l.consta ? textoCajas(Number(l.subieron), porCaja) : 'sin dato'}
                       </span>
-                      {corta ? (
-                        <span className="block text-sm text-rojo">
+                      {corta || !l.consta ? (
+                        <span className={`block text-sm ${corta ? 'text-rojo' : 'text-azul/60'}`}>
                           de {textoCajas(Number(l.pedidas ?? 0), porCaja)}
                         </span>
                       ) : null}
