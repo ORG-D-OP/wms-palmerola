@@ -69,8 +69,9 @@ const TODOS = [
     label: 'Existencia',
     // Hermana de «Buscar» y no la misma pantalla: Buscar contesta de un escaneo, con el código
     // en la mano y de pie en el pasillo; ésta se recorre y se filtra, y es de pantalla grande.
+    // Y no es de todos: con ella se decide, no se trabaja.
     icon: 'warehouse',
-    permiso: 'inventario:ver',
+    permiso: 'existencia:ver',
     movil: false,
     grupo: 'inventario',
   },

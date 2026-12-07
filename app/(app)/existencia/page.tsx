@@ -81,7 +81,7 @@ export default async function ExistenciaPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  await requirePermission('inventario:ver')
+  await requirePermission('existencia:ver')
 
   const crudos = await searchParams
   const puestos: Record<string, string> = {}
@@ -112,6 +112,18 @@ export default async function ExistenciaPage({
   const unidades = filas.reduce((suma, f) => suma + Number(f.unidades ?? 0), 0)
   const apartadas = filas.reduce((suma, f) => suma + Number(f.apartadas ?? 0), 0)
   const posiciones = filas.reduce((suma, f) => suma + (f.posiciones ?? 0), 0)
+
+  /*
+    Los filtros que recortan el producto viajan al detalle. El texto y la clase no: el detalle
+    es de un solo producto, así que ahí no recortan nada. Sin esto, tocar un renglón que dice
+    «19 posiciones vencidas» abría una pantalla que decía 174 —el producto entero— y las dos
+    cifras eran ciertas, que es la peor manera de que no cuadren.
+  */
+  const alDetalle = new URLSearchParams()
+  for (const clave of ['zona', 'donde', 'solo', 'vence'] as const) {
+    if (filtros[clave]) alDetalle.set(clave, String(filtros[clave]))
+  }
+  const cola = alDetalle.toString() ? `?${alDetalle}` : ''
 
   return (
     <main className="flex flex-1 flex-col gap-4 p-4 pb-8 md:p-8 xl:max-w-5xl">
@@ -180,7 +192,7 @@ export default async function ExistenciaPage({
           <ul className="flex flex-col divide-y divide-borde">
             {filas.map((f) => (
               <li key={f.product_id}>
-                <Link href={`/existencia/${f.product_id}`} className="flex gap-3 py-3">
+                <Link href={`/existencia/${f.product_id}${cola}`} className="flex gap-3 py-3">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{f.producto}</span>
                     <span className="block text-sm text-azul/60">

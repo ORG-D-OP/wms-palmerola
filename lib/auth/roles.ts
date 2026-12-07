@@ -39,7 +39,14 @@ export const PLANTILLA: Partial<Record<UserRole, number>> = {
 
 /** Permisos en un solo lugar, como datos. Lo que no esta aqui, no existe. */
 const PERMISSIONS = {
+  // Buscar dónde está un pallet lo hace cualquiera: es la pantalla de pie en el pasillo con el
+  // código en la mano, y sin ella el que anda guardando no puede comprobar nada.
   'inventario:ver': ROLES,
+  // Recorrer la existencia entera, en cambio, es consultar: cuánto hay de qué, de qué clase y
+  // qué se está venciendo. Eso es con lo que se decide, no con lo que se trabaja, así que es
+  // del jefe de bodega y del administrador. El mismo alcance que Indicadores y Por vencer,
+  // menos `solo_lectura`, que José no lo pidió.
+  'existencia:ver': ['supervisor', 'admin'],
   'inventario:mover': ['auxiliar', 'chequeador', 'montacargista', 'supervisor', 'admin'],
   'inventario:ajustar': ['supervisor', 'admin'],
   'surtido:ejecutar': ['auxiliar', 'montacargista', 'supervisor', 'admin'],
