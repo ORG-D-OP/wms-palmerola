@@ -5940,6 +5940,36 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      detalle_de_despacho: {
+        Args: { p_order_id: string }
+        Returns: {
+          chequeada: boolean
+          desde: string[]
+          linea: number
+          pedidas: number
+          por_caja: number
+          producto: string
+          sku: string
+          subieron: number
+          surtidas: number
+        }[]
+      }
+      detalle_de_ingreso: {
+        Args: { p_doc_id: string }
+        Returns: {
+          cajas_contadas: number
+          cajas_hoja: number
+          destino: string
+          expiry_date: string
+          lot: string
+          matricula: string
+          no_llego: boolean
+          pallet: string
+          producto: string
+          recibido: string
+          sku: string
+        }[]
+      }
       devolver_de_calidad: {
         Args: { p_codigo: string; p_pallet?: string }
         Returns: {
@@ -6152,6 +6182,62 @@ export type Database = {
           product_name: string
           qty_base: number
           sku: string
+        }[]
+      }
+      historico_de_despachos: {
+        Args: {
+          p_anden?: string
+          p_dias?: number
+          p_solo?: string
+          p_texto?: string
+        }
+        Returns: {
+          abrio: string
+          anden: string
+          chequeadas: number
+          chequeo: string
+          cliente: string
+          code: string
+          cuando: string
+          entregas: string[]
+          id: string
+          lineas: number
+          minutos: number
+          nota: string
+          pedidas: number
+          productos: number
+          renglones: number
+          subieron: number
+          transporte: string
+        }[]
+      }
+      historico_de_ingresos: {
+        Args: {
+          p_anden?: string
+          p_dias?: number
+          p_solo?: string
+          p_texto?: string
+        }
+        Returns: {
+          anden: string
+          cajas_contadas: number
+          cajas_hoja: number
+          cajas_sap: number
+          cuando: string
+          entrega: string
+          estado: string
+          id: string
+          minutos: number
+          no_llegaron: number
+          nota: string
+          pallets: number
+          pedido: string
+          planta: string
+          productos: number
+          recibidos: number
+          renglones: number
+          sin_aviso: boolean
+          transporte: string
         }[]
       }
       horizonte_de_vencimiento: {

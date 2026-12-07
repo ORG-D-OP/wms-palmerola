@@ -180,6 +180,16 @@ const TODOS = [
     grupo: 'operacion',
   },
   {
+    href: '/historico',
+    label: 'Histórico',
+    // Va en el bloque del jefe y no en Operación: Ingreso y Despacho son las pantallas de
+    // hacer, y ésta es la de mirar atrás. Sólo la ve quien ya ve ese bloque.
+    icon: 'history',
+    permiso: 'historico:ver',
+    movil: false,
+    grupo: 'administracion',
+  },
+  {
     href: '/kpi',
     label: 'Indicadores',
     icon: 'insights',

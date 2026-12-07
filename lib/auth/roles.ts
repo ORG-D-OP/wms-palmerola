@@ -47,6 +47,9 @@ const PERMISSIONS = {
   // del jefe de bodega y del administrador. El mismo alcance que Indicadores y Por vencer,
   // menos `solo_lectura`, que José no lo pidió.
   'existencia:ver': ['supervisor', 'admin'],
+  // Mirar atrás es lo mismo: con el histórico se reclama a una planta, se explica un camión
+  // corto y se contesta en qué viaje salió un lote. No es trabajo de andén.
+  'historico:ver': ['supervisor', 'admin'],
   'inventario:mover': ['auxiliar', 'chequeador', 'montacargista', 'supervisor', 'admin'],
   'inventario:ajustar': ['supervisor', 'admin'],
   'surtido:ejecutar': ['auxiliar', 'montacargista', 'supervisor', 'admin'],
