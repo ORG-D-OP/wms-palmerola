@@ -65,7 +65,7 @@ export default async function IngresoDelHistorico({
 
       <dl className="grid grid-cols-3 gap-3 text-sm">
         {[
-          ['Cajas en SAP', numero(Number(doc.cajas_sap ?? 0))],
+          ['Salió de planta', numero(Number(doc.cajas_sap ?? 0))],
           ['Decía la hoja', numero(hoja)],
           ['Se contaron', numero(contadas)],
         ].map(([titulo, valor]) => (
@@ -75,6 +75,18 @@ export default async function IngresoDelHistorico({
           </div>
         ))}
       </dl>
+
+      {/*
+        Sin esto la primera cifra no se entiende, y es la que mas confunde: no es un faltante.
+        «Salio de planta» es el movimiento 641 de SAP, del pedido entero; la hoja son las
+        etiquetas del ZRDN de los pallets que de verdad bajaron. Un camion que trae parte del
+        pedido las tiene distintas a proposito.
+      */}
+      <p className="text-sm text-azul/60">
+        «Salió de planta» es lo que SAP dice que se despachó del pedido entero. «Decía la hoja»
+        son las etiquetas de los pallets que bajaron en este camión, y «se contaron», lo que el
+        andén contó de verdad. La comparación que importa son esas dos últimas.
+      </p>
 
       {contadas !== hoja ? (
         <p className="rounded-xl bg-rojo/10 p-3 text-sm">
@@ -132,6 +144,7 @@ export default async function IngresoDelHistorico({
                   {p.lot ? <span>lote {p.lot}</span> : null}
                   {p.expiry_date ? <span>vence {fecha(p.expiry_date)}</span> : null}
                   {p.recibido ? <span>{p.recibido}</span> : null}
+                  {p.recibio ? <span>recibió {p.recibio}</span> : null}
                   {p.destino ? <span>guardado en {nombrePosicion(p.destino)}</span> : null}
                   {p.matricula ? <span className="font-mono text-xs">{p.matricula}</span> : null}
                 </div>

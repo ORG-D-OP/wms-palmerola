@@ -127,6 +127,7 @@ export default async function DespachoDelHistorico({
 
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-azul/70">
                     {!l.chequeada ? <span className="text-rojo">sin chequear</span> : null}
+                    {l.chequeo ? <span>chequeó {l.chequeo}</span> : null}
                     {Number(l.surtidas ?? 0) !== Number(l.subieron ?? 0) ? (
                       <span>se surtieron {numero(Number(l.surtidas ?? 0))}</span>
                     ) : null}
