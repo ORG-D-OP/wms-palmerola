@@ -7,8 +7,10 @@ import { Icon } from '@/components/ui/icon'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { ESTADO } from './estado'
 import {
+  abrirDeLaLista,
   abrirEnAnden,
   buscarDespacho,
+  camionesEnDespacho,
   chequear,
   corregirCantidad,
   despachar,
@@ -16,9 +18,11 @@ import {
   quitarMarchamo,
   recargarDespacho,
   type Camion,
+  type EnDespacho,
   type Linea,
 } from './actions'
 import { Marchamos } from './marchamos'
+import { CamionesDelAnden } from './camiones-del-anden'
 import { cambiarAnden } from '../turno/actions'
 import { plural } from '@/lib/plural'
 import { desglose, textoCajas } from '@/lib/cajas'
@@ -46,20 +50,29 @@ import { nombrePosicion } from '@/lib/posiciones'
  */
 export function DespachoForm({
   deAnden,
-  abierto,
-  anden,
+  enCurso,
+  abiertos,
+  anden: andenInicial,
   andenes,
 }: {
   /** Si esta persona es la que chequea el andén: marca líneas, corrige cantidades y cierra. */
   deAnden: boolean
-  /** El camión que se está cargando en su andén, traído ya por el servidor. */
-  abierto: Camion | null
+  /** El camión que esta persona dejó a medias, para marcarlo en la lista de su andén. */
+  enCurso: string | null
+  /** Los camiones abiertos en todos los andenes, que es de donde sale la lista. */
+  abiertos: EnDespacho[]
   /** El andén del turno. Es el que viene primero cuando hay que elegir. */
   anden: string | null
   /** Los andenes de carga, para preguntar en cuál está el camión que se acaba de escanear. */
   andenes: string[]
 }) {
-  const [camion, setCamion] = useState<Camion | null>(abierto)
+  const [camion, setCamion] = useState<Camion | null>(null)
+  /**
+   * El andén y su lista viven aquí porque se cambian sin salir de la pantalla: pasarse de
+   * andén es un botón, y lo que hay en cada uno cambia mientras uno mira.
+   */
+  const [anden, setAnden] = useState(andenInicial)
+  const [camiones, setCamiones] = useState(abiertos)
   const [aviso, setAviso] = useState('')
   /**
    * La respuesta al escaneo va pegada al escaneo, y no al final de la pantalla.
@@ -86,21 +99,72 @@ export function DespachoForm({
     }
   }
 
+  /** Volver a la lista del andén: lo que se ve al entrar y después de cerrar un camión. */
+  const volverALaLista = () =>
+    empezar(async () => {
+      setCamion(null)
+      setError('')
+      setErrorEscaneo('')
+      setAviso('')
+      setCamiones(await camionesEnDespacho())
+    })
+
+  /**
+   * Pasarse de andén, de verdad y no sólo en la vista.
+   *
+   * Cambia el andén del turno, que es lo que decide qué cola de trabajo le toca y dónde lo
+   * busca el jefe. Y suelta a la cola del andén que deja las tareas que había tomado y no
+   * empezó: si se va, eso no puede quedar reservado para alguien que ya no está ahí.
+   */
+  const pasarseA = (donde: string) =>
+    empezar(async () => {
+      const res = await cambiarAnden(donde)
+      if (!res.ok) return setError(res.error)
+      setAnden(donde)
+      setMovido({ anden: donde, liberadas: res.liberadas })
+      setError('')
+      setCamiones(await camionesEnDespacho())
+    })
+
   if (!camion) {
     return (
-      <div className="flex flex-col gap-5">
-        <ScanInput
-          label="Escanea el código de la hoja de despacho"
-          disabled={pending}
-          onScan={(codigo) => empezar(async () => resolver(await buscarDespacho(codigo)))}
-          formato="transporte"
+      <div className="flex flex-col gap-6">
+        <CamionesDelAnden
+          andenes={andenes}
+          anden={anden}
+          camiones={camiones}
+          abierto={enCurso}
+          pending={pending}
+          onAnden={pasarseA}
+          onAbrir={(id) => empezar(async () => resolver(await abrirDeLaLista(id)))}
         />
-        <p className="text-sm text-azul/60">
-          El código de barras de la hoja es el número de transporte, y también sirve el número
-          de entrega de cualquiera de las paradas. Si el mismo camión trae varias hojas, se
-          abren todas juntas: no importa cuál tengas en la mano. Al escanearla se reparte el
-          surtido entre los que estén en el andén.
-        </p>
+
+        {movido ? (
+          <p className="text-sm text-azul/60">
+            Estás en {nombrePosicion(movido.anden)}.
+            {movido.liberadas > 0
+              ? ` ${plural(movido.liberadas, 'tarea', 'tareas')} sin empezar ${
+                  movido.liberadas === 1 ? 'volvió' : 'volvieron'
+                } a la cola del andén que dejaste.`
+              : ''}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-2 border-t border-borde pt-5">
+          <ScanInput
+            label="O escanea el código de la hoja de despacho"
+            disabled={pending}
+            onScan={(codigo) => empezar(async () => resolver(await buscarDespacho(codigo)))}
+            formato="transporte"
+          />
+          <p className="text-sm text-azul/60">
+            El código de barras de la hoja es el número de transporte, y también sirve el
+            número de entrega de cualquiera de las paradas. Si el mismo camión trae varias
+            hojas, se abren todas juntas: no importa cuál tengas en la mano. Al escanearla se
+            reparte el surtido entre los que estén en el andén.
+          </p>
+        </div>
+
         {error ? <Aviso>{error}</Aviso> : null}
       </div>
     )
@@ -492,18 +556,9 @@ export function DespachoForm({
           <Icon name="refresh" />
           Actualizar
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            setCamion(null)
-            setError('')
-            setErrorEscaneo('')
-            setAviso('')
-          }}
-          className={BOTON_SUAVE}
-        >
-          <Icon name="barcode_scanner" />
-          Otro camión
+        <button type="button" disabled={pending} onClick={volverALaLista} className={BOTON_SUAVE}>
+          <Icon name="arrow_back" />
+          {anden ? nombrePosicion(anden) : 'Otro camión'}
         </button>
       </div>
 

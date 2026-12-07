@@ -26,6 +26,28 @@ export type Linea = {
   desde: string[]
 }
 
+/**
+ * Un camion abierto en un anden, como lo pinta la lista.
+ *
+ * No es el indice de SAP: son los que estan cargando ahora. Y son del anden, asi que la lista
+ * dice quien los abrio y quien los chequea: lo que uno deja a medias lo sigue el que entra.
+ */
+export type EnDespacho = {
+  id: string
+  code: string
+  transporte: string | null
+  cliente: string | null
+  anden: string | null
+  estado: string
+  lineas: number
+  chequeadas: number
+  pendientes: number
+  marchamos: number
+  abrio: string | null
+  chequeo: string | null
+  cuando: string | null
+}
+
 /** Un marchamo puesto: el plastiquito con su numero, quien lo puso y a que hora. */
 export type Marchamo = { codigo: string; puso: string; cuando: string }
 
@@ -114,6 +136,27 @@ export async function abrirEnAnden(
   const { error } = await supabase.rpc('release_order', { p_order_id: id })
   if (error) return fallo(error)
 
+  return cargar(supabase, id)
+}
+
+/** Los camiones abiertos, de todos los andenes: la lista los reparte por andén. */
+export async function camionesEnDespacho(): Promise<EnDespacho[]> {
+  await requirePermission('inventario:mover')
+  const supabase = await createSupabaseServerClient()
+  const { data } = await supabase.rpc('camiones_en_despacho', {})
+  return data ?? []
+}
+
+/**
+ * Abrir un camión de la lista, por su id.
+ *
+ * No pasa por `buscar_despacho` porque no hay nada que buscar: el camión viene de la lista del
+ * andén, ya abierto y con su surtido repartido. Es lo que antes obligaba a teclear el número
+ * de transporte de memoria para pasar de un camión al otro.
+ */
+export async function abrirDeLaLista(id: string): Promise<{ ok: true; camion: Camion } | Fail> {
+  await requirePermission('inventario:mover')
+  const supabase = await createSupabaseServerClient()
   return cargar(supabase, id)
 }
 

@@ -2,7 +2,7 @@ import { requirePermission } from '@/lib/auth/session'
 import { can } from '@/lib/auth/roles'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { DespachoForm } from './despacho-form'
-import { recargarDespacho } from './actions'
+import { camionesEnDespacho } from './actions'
 
 export const metadata = { title: 'Despacho · WMS Palmerola' }
 
@@ -16,33 +16,32 @@ export default async function DespachoPage() {
   const user = await requirePermission('inventario:mover')
 
   /*
-    Aquí no se lista ningún camión, y es a propósito.
+    La pantalla empieza por el andén y por los camiones que hay en él.
 
-    Lo que SAP manda es el índice de todo lo que no ha salido —pasan de seiscientos— y no una
-    cola de trabajo: de esos camiones la bodega no sabe ni cuál llega hoy ni a qué andén. Lo
-    que dice cuál es es la hoja física que trae el transportista, con el número de transporte
-    en el código de barras. Así que la pantalla empieza por el escaneo y nada más.
+    Aquí siguen sin listarse los camiones de SAP, y eso no ha cambiado: lo que SAP manda es el
+    índice de todo lo que no ha salido —pasan de seiscientos—, de los que la bodega no sabe ni
+    cuál llega hoy ni a qué andén, y eso no es trabajo de nadie. Lo que dice cuál es es la hoja
+    física del transportista, y para eso está el escaneo.
 
-    La lista de andenes sí viene de aquí, para que la pantalla pueda preguntar en qué andén
-    está el camión sin otra vuelta al servidor: el Excel no lo trae, y lo sabe quien lo está
-    viendo.
+    Lo que sí se lista son **los camiones abiertos**, que son dos o tres: los que están
+    cargando en un andén ahora mismo. Sin esa lista no se podía pasar de un camión al otro
+    —`despacho_en_curso()` devuelve uno solo— ni pasarse de andén sin salir de la pantalla, y
+    para llegar al segundo camión había que saberse su número de transporte de memoria.
   */
   const supabase = await createSupabaseServerClient()
-  const [{ data: andenes }, { data: enCurso }] = await Promise.all([
+  const [{ data: andenes }, { data: enCurso }, abiertos] = await Promise.all([
     supabase.from('anden_de_carga').select('anden').order('anden'),
     supabase.rpc('despacho_en_curso'),
+    camionesEnDespacho(),
   ])
-
-  // El camión que se está cargando en su andén vuelve puesto: nadie tiene que buscar la hoja
-  // otra vez por haber salido un momento de la pantalla.
-  const abierto = enCurso ? await recargarDespacho(enCurso) : null
 
   return (
     <main className="flex w-full max-w-md flex-1 flex-col gap-6 p-4 pb-8 md:p-8">
       <h1 className="text-xl">Despachar camión</h1>
       <DespachoForm
         deAnden={can(user.roles, 'despachos:administrar')}
-        abierto={abierto?.ok ? abierto.camion : null}
+        enCurso={enCurso ?? null}
+        abiertos={abiertos}
         anden={user.anden}
         andenes={(andenes ?? []).map((a) => a.anden).filter((a): a is string => a !== null)}
       />
