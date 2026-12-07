@@ -1032,4 +1032,31 @@ check(
 const repetidaJuntas = await one(`select * from verificar_linea($1, 'P-1')`, [camionJuntas])
 check(repetidaJuntas.ya_estaba === true, 'y el segundo escaneo avisa de que ya estaba')
 
+// --- las dos cosas de las que vive el escaneo rapido (0152) --------------------------------
+
+// Sin este indice, releer la hoja recorre `allocation` entera una vez por linea: 2.5 s en un
+// camion de 418. No se nota hasta que la bodega lleva un mes andando, y entonces no se sabe
+// por que. Un indice que nadie vigila es un indice que la proxima migracion se lleva.
+const porLinea = await one(
+  `select count(*)::int as hay from pg_indexes
+   where tablename = 'allocation' and indexdef like '%(order_line_id%'`,
+)
+check(porLinea.hay === 1, 'allocation tiene su indice por linea de pedido')
+
+// Y `surtido_de_linea` cuenta por `task.status = 'DONE'` en vez de preguntarle al libro mayor.
+// Eso vale porque cerrar un surtido apunta el movimiento y cierra la tarea en la misma
+// transaccion. El dia que alguien cierre una tarea sin apuntar el movimiento, la hoja del
+// chequeador empieza a mentir, y eso se ve aqui antes que en el anden.
+const cerrada = await one(
+  `select t.status::text as estado,
+          exists (select 1 from stock_movement sm
+                  where sm.task_id = t.id and sm.type = 'PICK') as con_movimiento
+   from task t where t.id = $1`,
+  [tareaJuntas.id],
+)
+check(
+  cerrada.estado === 'DONE' && cerrada.con_movimiento === true,
+  'cerrar un surtido deja el movimiento y el DONE juntos, que es lo que hace valido contar por la tarea',
+)
+
 await db.close()
