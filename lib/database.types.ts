@@ -398,6 +398,60 @@ export type Database = {
         }
         Relationships: []
       }
+      despacho_marchamo: {
+        Row: {
+          codigo: string
+          id: string
+          order_id: string
+          puesto_at: string
+          puesto_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          id?: string
+          order_id: string
+          puesto_at?: string
+          puesto_by?: string | null
+        }
+        Update: {
+          codigo?: string
+          id?: string
+          order_id?: string
+          puesto_at?: string
+          puesto_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "despacho_marchamo_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "despacho_progreso"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "despacho_marchamo_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "despacho_marchamo_puesto_by_fkey"
+            columns: ["puesto_by"]
+            isOneToOne: false
+            referencedRelation: "disponibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "despacho_marchamo_puesto_by_fkey"
+            columns: ["puesto_by"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       devolucion: {
         Row: {
           destino_final: string | null
@@ -6445,14 +6499,6 @@ export type Database = {
           sku: string
         }[]
       }
-      marchamos_del_camion: {
-        Args: { p_order_id: string }
-        Returns: {
-          codigo: string
-          cuando: string
-          puso: string
-        }[]
-      }
       mandar_al_desguace: {
         Args: {
           p_cajas?: number
@@ -6469,6 +6515,14 @@ export type Database = {
           motivo: string
           nombre: string
           sku: string
+        }[]
+      }
+      marchamos_del_camion: {
+        Args: { p_order_id: string }
+        Returns: {
+          codigo: string
+          cuando: string
+          puso: string
         }[]
       }
       medianoche_de_su_dia: { Args: { p_momento: string }; Returns: string }
@@ -6513,13 +6567,6 @@ export type Database = {
         }
       }
       planta: { Args: Record<PropertyKey, never>; Returns: Json }
-      poner_marchamo: {
-        Args: { p_codigo: string; p_order_id: string }
-        Returns: {
-          en_el_camion: string
-          repetido: boolean
-        }[]
-      }
       poner_anden: {
         Args: { p_anden: string; p_order_id: string }
         Returns: undefined
@@ -6530,6 +6577,13 @@ export type Database = {
           p_product_id: string
         }
         Returns: undefined
+      }
+      poner_marchamo: {
+        Args: { p_codigo: string; p_order_id: string }
+        Returns: {
+          en_el_camion: string
+          repetido: boolean
+        }[]
       }
       por_vencer: {
         Args: { p_dias?: number }
@@ -6663,6 +6717,10 @@ export type Database = {
       }
       quien_lo_anda_guardando: { Args: { p_lpn_id: string }; Returns: string }
       quitar_correo: { Args: { p_email: string }; Returns: string }
+      quitar_marchamo: {
+        Args: { p_codigo: string; p_order_id: string }
+        Returns: undefined
+      }
       reactivar_persona: {
         Args: { p_id: string }
         Returns: {
@@ -6762,10 +6820,6 @@ export type Database = {
         }[]
       }
       rechazar_registro: { Args: { p_id: string }; Returns: undefined }
-      quitar_marchamo: {
-        Args: { p_codigo: string; p_order_id: string }
-        Returns: undefined
-      }
       recibir_del_documento: {
         Args: {
           p_barcode?: string
