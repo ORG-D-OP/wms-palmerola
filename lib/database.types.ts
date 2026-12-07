@@ -867,6 +867,7 @@ export type Database = {
           product_id: string
           qty_cases: number
           received_at: string | null
+          received_by: string | null
           received_cases: number | null
           received_lpn_id: string | null
         }
@@ -881,6 +882,7 @@ export type Database = {
           product_id: string
           qty_cases: number
           received_at?: string | null
+          received_by?: string | null
           received_cases?: number | null
           received_lpn_id?: string | null
         }
@@ -894,6 +896,7 @@ export type Database = {
           product_id?: string
           qty_cases?: number
           received_at?: string | null
+          received_by?: string | null
           received_cases?: number | null
           received_lpn_id?: string | null
         }
@@ -953,6 +956,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "productos_con_existencia"
             referencedColumns: ["product_id"]
+          },
+          {
+            foreignKeyName: "inbound_pallet_received_by_fkey"
+            columns: ["received_by"]
+            isOneToOne: false
+            referencedRelation: "disponibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inbound_pallet_received_by_fkey"
+            columns: ["received_by"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "inbound_pallet_received_lpn_id_fkey"
