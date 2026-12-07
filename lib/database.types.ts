@@ -6036,6 +6036,7 @@ export type Database = {
           chequeada: boolean
           chequeo: string
           consta: boolean
+          corrigio: string
           desde: string[]
           linea: number
           pedidas: number
