@@ -91,6 +91,32 @@ check(
   'ni le cambia el rol al que ya lo es: eso seria degradar a su jefe',
 )
 
+// Degradarlo no era el unico camino: darlo de baja lo saca del sistema, y eso lo protegia
+// solo para el administrador. Media regla no es una regla.
+const bajar = await falla(`select dar_de_baja($1)`, [jefe])
+check(bajar?.includes('administrador'), 'un supervisor no da de baja al jefe de almacen')
+const tocarRoles = await falla(`select conceder_roles($1, array['montacargista']::user_role[])`, [
+  jefe,
+])
+check(tocarRoles?.includes('administrador'), 'ni le concede ni le quita roles de apoyo')
+
+// Y a un supervisor si, que es de su rango: estar por encima es poder con los de abajo.
+await como(jefe)
+await one(`select dar_de_baja($1)`, [supervisor])
+check(
+  (await one(`select is_active from profile where id = $1`, [supervisor])).is_active === false,
+  'el jefe de almacen si da de baja a un supervisor: esta por encima',
+)
+await one(`select reactivar_persona($1)`, [supervisor])
+
+// Pero no a otro jefe de almacen: un igual no se toca a un igual.
+const otroJefe = await gente('otro@ejemplo.test', 'jefe_almacen')
+const entreIguales = await falla(`select dar_de_baja($1)`, [otroJefe])
+check(
+  entreIguales?.includes('administrador'),
+  'y dos jefes de almacen no se dan de baja entre ellos',
+)
+
 await como(admin)
 check(
   (await one(`select rol_asignable('jefe_almacen') as si`)).si === true,
