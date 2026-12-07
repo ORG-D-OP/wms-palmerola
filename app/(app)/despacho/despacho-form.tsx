@@ -52,6 +52,7 @@ export function DespachoForm({
   deAnden,
   enCurso,
   abiertos,
+  falloLista,
   anden: andenInicial,
   andenes,
 }: {
@@ -61,6 +62,8 @@ export function DespachoForm({
   enCurso: string | null
   /** Los camiones abiertos en todos los andenes, que es de donde sale la lista. */
   abiertos: EnDespacho[]
+  /** Si la lista no se pudo traer. Se dice: un andén vacío y una consulta rota no son lo mismo. */
+  falloLista: string | null
   /** El andén del turno. Es el que viene primero cuando hay que elegir. */
   anden: string | null
   /** Los andenes de carga, para preguntar en cuál está el camión que se acaba de escanear. */
@@ -73,6 +76,7 @@ export function DespachoForm({
    */
   const [anden, setAnden] = useState(andenInicial)
   const [camiones, setCamiones] = useState(abiertos)
+  const [fallo, setFallo] = useState(falloLista)
   const [aviso, setAviso] = useState('')
   /**
    * La respuesta al escaneo va pegada al escaneo, y no al final de la pantalla.
@@ -106,7 +110,9 @@ export function DespachoForm({
       setError('')
       setErrorEscaneo('')
       setAviso('')
-      setCamiones(await camionesEnDespacho())
+      const lista = await camionesEnDespacho()
+      setCamiones(lista.camiones)
+      setFallo(lista.error)
     })
 
   /**
@@ -123,12 +129,20 @@ export function DespachoForm({
       setAnden(donde)
       setMovido({ anden: donde, liberadas: res.liberadas })
       setError('')
-      setCamiones(await camionesEnDespacho())
+      const lista = await camionesEnDespacho()
+      setCamiones(lista.camiones)
+      setFallo(lista.error)
     })
 
   if (!camion) {
     return (
       <div className="flex flex-col gap-6">
+        {/*
+          Que la lista no se haya podido traer se dice, y se dice arriba. Con la 0159 sin
+          aplicar esto devolvia una lista vacia y el anden con su camion abierto decia «no hay
+          ninguno»: una pantalla que miente es peor que una que se queja.
+        */}
+        {fallo ? <Aviso>No pude traer los camiones del andén: {fallo}</Aviso> : null}
         <CamionesDelAnden
           andenes={andenes}
           anden={anden}
