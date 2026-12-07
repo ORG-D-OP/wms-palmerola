@@ -5645,6 +5645,25 @@ export type Database = {
         }
       }
       camion_completo: { Args: { p_order_id: string }; Returns: boolean }
+      camiones_en_despacho: {
+        Args: { p_anden?: string }
+        Returns: {
+          abrio: string
+          anden: string
+          chequeadas: number
+          chequeo: string
+          cliente: string
+          code: string
+          cuando: string
+          entregas: string[]
+          estado: string
+          id: string
+          lineas: number
+          marchamos: number
+          pendientes: number
+          transporte: string
+        }[]
+      }
       cancelar_guardado: {
         Args: { p_razon: string; p_task_id: string }
         Returns: undefined
