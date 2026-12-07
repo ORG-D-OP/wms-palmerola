@@ -3,7 +3,12 @@
 import { useState, useTransition } from 'react'
 import { Aviso } from '@/components/ui/feedback'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
-import { ROLES, ROLES_DE_TRABAJO, ROLE_LABELS, type UserRole } from '@/lib/auth/roles'
+import {
+  ROLES_DE_TRABAJO,
+  ROLE_LABELS,
+  rolesQuePuedeAsignar,
+  type UserRole,
+} from '@/lib/auth/roles'
 import {
   aceptar,
   autorizarCorreos,
@@ -34,8 +39,6 @@ export type Correo = {
   ya_registrado: boolean
 }
 
-const ASIGNABLES = ROLES.filter((r) => r !== 'solo_lectura')
-
 function Ficha({ p, children }: { p: Persona; children: React.ReactNode }) {
   return (
     <li className="flex flex-col gap-3 rounded-2xl border border-borde p-4">
@@ -57,6 +60,7 @@ export function Lista({
   fuera,
   correos,
   yo,
+  misRoles,
 }: {
   pendientes: Persona[]
   dentro: Persona[]
@@ -64,7 +68,10 @@ export function Lista({
   correos: Correo[]
   /** Quién está mirando: a sí mismo no se da de baja ni se cambia el rango. */
   yo: string
+  /** Sus roles, que deciden qué rangos puede repartir: al jefe de almacén lo nombra el admin. */
+  misRoles: readonly UserRole[]
 }) {
+  const asignables = rolesQuePuedeAsignar(misRoles)
   const [error, setError] = useState<string | null>(null)
   const [elegido, setElegido] = useState<Record<string, string>>({})
   const [pending, empezar] = useTransition()
@@ -99,7 +106,7 @@ export function Lista({
                     className={CAMPO}
                   >
                     <option value="">Elige un rol</option>
-                    {ASIGNABLES.map((r) => (
+                    {asignables.map((r) => (
                       <option key={r} value={r}>
                         {ROLE_LABELS[r]}
                       </option>
@@ -158,7 +165,7 @@ export function Lista({
                     disabled={pending}
                     className={CAMPO}
                   >
-                    {ASIGNABLES.map((r) => (
+                    {asignables.map((r) => (
                       <option key={r} value={r}>
                         {ROLE_LABELS[r]}
                       </option>

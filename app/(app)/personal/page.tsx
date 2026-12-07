@@ -50,6 +50,7 @@ export default async function PersonalPage() {
         fuera={gente.filter((p) => p.aceptada && !p.activa)}
         correos={(correos ?? []) as Correo[]}
         yo={yo.id}
+        misRoles={yo.roles}
       />
     </main>
   )
