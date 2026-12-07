@@ -65,6 +65,16 @@ const TODOS = [
     grupo: 'inventario',
   },
   {
+    href: '/existencia',
+    label: 'Existencia',
+    // Hermana de «Buscar» y no la misma pantalla: Buscar contesta de un escaneo, con el código
+    // en la mano y de pie en el pasillo; ésta se recorre y se filtra, y es de pantalla grande.
+    icon: 'warehouse',
+    permiso: 'inventario:ver',
+    movil: false,
+    grupo: 'inventario',
+  },
+  {
     href: '/turno',
     label: 'Disponibilidad',
     // `badge` es el de Personal, y los dos salían seguidos en la barra lateral con el mismo
