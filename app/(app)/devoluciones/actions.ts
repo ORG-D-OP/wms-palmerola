@@ -12,6 +12,23 @@ export type Recibida = {
   cantidad: number
   motivo: string
   jaula: string
+  /** De qué camión se cree que vino. Vacío cuando no hay ninguno que lo explique. */
+  camion: string
+  /** Cuánto de ese producto subió a ese camión, y cuánto ha vuelto ya contando ésta. */
+  salieron: number
+  yaVolvieron: number
+  /** Si ya ha vuelto más de lo que salió. Se avisa, no se rechaza. */
+  deMas: boolean
+}
+
+/** Un despacho del que pudo haber salido esto. */
+export type Candidato = {
+  orderId: string
+  camion: string
+  cliente: string
+  dias: number
+  salieron: number
+  yaVolvieron: number
 }
 
 export type Resuelta = {
@@ -21,6 +38,8 @@ export type Resuelta = {
   destino: string
   /** A dónde fue, o «fuera del inventario» cuando se desguazó. */
   a: string
+  /** Lo que sigue en la jaula de esa misma devolución: cero cuando se fue entera. */
+  queda: number
 }
 
 type Fail = { ok: false; error: string }
@@ -77,6 +96,14 @@ export type Producto = {
   sku: string
   nombre: string
   porCaja: number
+  /**
+   * De dónde pudo haber vuelto, el más probable primero.
+   *
+   * Se trae al escanear y no al guardar porque es lo que deja ver la comparación —de ese
+   * producto salieron 15 cajas y ya volvieron 2— mientras se teclea la cantidad, y porque el
+   * que recibe tiene que poder cambiarlo antes de mandar nada.
+   */
+  candidatos: Candidato[]
 }
 
 /**
@@ -101,11 +128,14 @@ export async function verProducto(codigo: string): Promise<{ ok: true; producto:
   if (error) return fallo(error)
   if (!data) return { ok: false, error: `${parsed.data} no es ningún producto.` }
 
-  const { data: caja } = await supabase
-    .from('packaging_level')
-    .select('qty_base_units')
-    .eq('id', data.case_id ?? '')
-    .maybeSingle()
+  const [{ data: caja }, { data: candidatos }] = await Promise.all([
+    supabase
+      .from('packaging_level')
+      .select('qty_base_units')
+      .eq('id', data.case_id ?? '')
+      .maybeSingle(),
+    supabase.rpc('de_donde_pudo_volver', { p_product_id: data.product_id ?? '' }),
+  ])
 
   return {
     ok: true,
@@ -113,6 +143,14 @@ export async function verProducto(codigo: string): Promise<{ ok: true; producto:
       sku: data.sku ?? '',
       nombre: data.name ?? '',
       porCaja: Number(caja?.qty_base_units ?? 0),
+      candidatos: (candidatos ?? []).map((c) => ({
+        orderId: c.order_id,
+        camion: c.camion,
+        cliente: c.cliente,
+        dias: Number(c.dias ?? 0),
+        salieron: Number(c.salieron ?? 0),
+        yaVolvieron: Number(c.ya_volvieron ?? 0),
+      })),
     },
   }
 }
@@ -126,6 +164,8 @@ const Vuelta = z
     lote: Lote,
     vence: Vence,
     nota: Nota,
+    /** El despacho del que vino, si el que recibe escogió uno. Sin esto lo adivina la base. */
+    orderId: z.string().uuid().optional(),
   })
   .refine((v) => v.cajas + v.sueltas > 0, {
     message: 'Di cuántas cajas o cuántas sueltas volvieron.',
@@ -152,6 +192,7 @@ export async function registrar(
       p_motivo: parsed.data.motivo,
       p_lote: parsed.data.lote || undefined,
       p_vence: parsed.data.vence,
+      p_order_id: parsed.data.orderId || undefined,
       p_nota: parsed.data.nota || undefined,
     })
     .single()
@@ -169,6 +210,10 @@ export async function registrar(
       cantidad: Number(data.cantidad ?? 0),
       motivo: data.motivo ?? '',
       jaula: data.jaula ?? '',
+      camion: data.camion ?? '',
+      salieron: Number(data.salieron ?? 0),
+      yaVolvieron: Number(data.ya_volvieron ?? 0),
+      deMas: data.de_mas ?? false,
     },
   }
 }
@@ -185,14 +230,27 @@ const Destino = z
     'Ese no es un destino de la lista.',
   )
 
-const Evaluacion = z.object({
-  id: z.string().uuid('Esa devolución ya no está en la jaula.'),
-  posicion: Codigo.optional(),
-  destino: Destino.optional(),
-  nota: Nota,
-})
+const Evaluacion = z
+  .object({
+    id: z.string().uuid('Esa devolución ya no está en la jaula.'),
+    posicion: Codigo.optional(),
+    destino: Destino.optional(),
+    nota: Nota,
+    /** Cuánto de esa devolución va a ese destino. Sin decir nada, va todo lo que queda. */
+    cajas: Cajas,
+    sueltas: Sueltas,
+  })
+  .refine((v) => v.cajas + v.sueltas > 0, {
+    message: 'Di cuánto de esa devolución va a ese destino.',
+    path: ['cajas'],
+  })
 
-/** Sacarla de la jaula: a picking, al almacén, a calidad o al desguace. */
+/**
+ * Sacarla de la jaula: a picking, al almacén, a calidad o al desguace.
+ *
+ * Puede ir entera o a pedazos, porque de diez cajas que vuelven tres se desguazan y siete se
+ * recuperan. Lo que no se saca se queda en la jaula y vuelve a salir en la lista.
+ */
 export async function resolver(
   datos: z.input<typeof Evaluacion>,
 ): Promise<{ ok: true; resuelta: Resuelta } | Fail> {
@@ -210,6 +268,8 @@ export async function resolver(
       p_posicion: parsed.data.posicion || undefined,
       p_cambiar_a: parsed.data.destino || undefined,
       p_nota: parsed.data.nota || undefined,
+      p_cajas: parsed.data.cajas,
+      p_sueltas: parsed.data.sueltas,
     })
     .single()
 
@@ -226,6 +286,7 @@ export async function resolver(
       cantidad: Number(data.cantidad ?? 0),
       destino: data.destino ?? '',
       a: data.a ?? '',
+      queda: Number(data.queda ?? 0),
     },
   }
 }

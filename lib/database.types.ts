@@ -484,6 +484,8 @@ export type Database = {
           lot: string | null
           motivo: string
           nota: string | null
+          order_id: string | null
+          origen_adivinado: boolean
           packaging_level_id: string | null
           product_id: string
           qty_base: number
@@ -501,6 +503,8 @@ export type Database = {
           lot?: string | null
           motivo: string
           nota?: string | null
+          order_id?: string | null
+          origen_adivinado?: boolean
           packaging_level_id?: string | null
           product_id: string
           qty_base: number
@@ -517,6 +521,8 @@ export type Database = {
           lot?: string | null
           motivo?: string
           nota?: string | null
+          order_id?: string | null
+          origen_adivinado?: boolean
           packaging_level_id?: string | null
           product_id?: string
           qty_base?: number
@@ -4332,8 +4338,10 @@ export type Database = {
       }
       en_la_jaula: {
         Row: {
+          camion: string | null
           destino: string | null
           dias: number | null
+          origen_adivinado: boolean | null
           expiry_date: string | null
           id: string | null
           jaula: string | null
@@ -4345,9 +4353,11 @@ export type Database = {
           por_caja: number | null
           producto: string | null
           qty_base: number | null
+          queda: number | null
           registrada_at: string | null
           registrada_por: string | null
           sku: string | null
+          ya_salio: number | null
         }
         ComputedFields: never
         Relationships: []
@@ -6114,6 +6124,18 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      de_donde_pudo_volver: {
+        Args: { p_dias?: number; p_product_id: string }
+        Returns: {
+          camion: string
+          cliente: string
+          dias: number
+          order_id: string
+          salieron: number
+          salio: string
+          ya_volvieron: number
+        }[]
+      }
       declarar_posiciones: {
         Args: {
           p_destino: string
@@ -7110,16 +7132,21 @@ export type Database = {
           p_lote?: string
           p_motivo: string
           p_nota?: string
+          p_order_id?: string
           p_sueltas: number
           p_vence?: string
         }
         Returns: {
+          camion: string
           cantidad: number
+          de_mas: boolean
           devolucion_id: string
           jaula: string
           motivo: string
           nombre: string
+          salieron: number
           sku: string
+          ya_volvieron: number
         }[]
       }
       release_order: { Args: { p_order_id: string }; Returns: number }
@@ -7138,16 +7165,19 @@ export type Database = {
       reserva_de_hueco: { Args: Record<PropertyKey, never>; Returns: string }
       resolver_devolucion: {
         Args: {
+          p_cajas?: number
           p_cambiar_a?: string
           p_id: string
           p_nota?: string
           p_posicion?: string
+          p_sueltas?: number
         }
         Returns: {
           a: string
           cantidad: number
           destino: string
           nombre: string
+          queda: number
           sku: string
         }[]
       }
