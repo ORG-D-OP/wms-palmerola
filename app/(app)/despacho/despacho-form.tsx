@@ -22,7 +22,7 @@ import {
   volverARepartir,
   type Camion,
   type EnDespacho,
-  type Linea,
+  type Producto,
 } from './actions'
 import { Marchamos } from '@/components/marchamos'
 import { CamionesDelAnden } from './camiones-del-anden'
@@ -238,14 +238,14 @@ export function DespachoForm({
   }
 
   const despachado = camion.estado === 'SHIPPED'
-  const chequeadas = camion.detalle.filter((l) => l.chequeada).length
-  const faltantes = camion.detalle.filter((l) => l.apartado < l.pedido)
+  const chequeadas = camion.detalle.filter((p) => p.chequeada).length
+  const faltantes = camion.detalle.filter((p) => p.apartado < p.pedido)
   const completo = chequeadas === camion.detalle.length && camion.pendientes === 0
   /**
    * Y si alguna línea sale por debajo de lo que pedía, el camión va corto aunque esté todo
    * chequeado: es justo lo que pasa cuando el chequeador baja una cantidad. Eso pide razón.
    */
-  const corto = camion.detalle.some((l) => (l.arriba ?? l.surtido) < l.pedido)
+  const corto = camion.detalle.some((p) => (p.arriba ?? p.surtido) < p.pedido)
   /**
    * Y sin marchamos no sale, ni completo ni corto ni forzado.
    *
@@ -432,7 +432,8 @@ export function DespachoForm({
 
       <div className="flex flex-col gap-2">
         <p className="text-sm text-azul/60">
-          {chequeadas} de {plural(camion.detalle.length, 'línea chequeada', 'líneas chequeadas')}
+          {chequeadas} de{' '}
+          {plural(camion.detalle.length, 'producto chequeado', 'productos chequeados')}
           {faltantes.length > 0 ? ` · ${faltantes.length} sin producto suficiente` : ''}
         </p>
         {/*
@@ -487,15 +488,17 @@ export function DespachoForm({
       <ul className={`flex-col divide-y divide-borde ${verLista ? 'flex' : 'hidden'}`}>
         {camion.detalle.map((l) => (
           <Renglon
-            key={l.lineNo}
+            key={l.sku}
             linea={l}
             editable={!despachado && deAnden}
-            onCorregir={(cajas) =>
+            onCorregir={(unidades) =>
               empezar(async () => {
-                const res = await corregirCantidad(camion.id, l.id, cajas)
+                const res = await corregirCantidad(camion.id, l.sku, unidades)
                 if (!res.ok) return setError(res.error)
                 setCamion(res.camion)
-                setAviso(`${l.name}: ${textoCajas(cajas * l.porCaja, l.porCaja)} arriba.`)
+                // Lo que llega ya viene en unidades, sumadas las cajas y las sueltas: volver a
+                // multiplicarlo por el corrugado decía dieciocho cajas donde subieron tres.
+                setAviso(`${l.name}: ${textoCajas(unidades, l.porCaja)} arriba.`)
                 setErrorEscaneo('')
                 setError('')
               })
@@ -652,9 +655,9 @@ function Renglon({
   editable,
   onCorregir,
 }: {
-  linea: Linea
+  linea: Producto
   editable: boolean
-  onCorregir: (cajas: number) => void
+  onCorregir: (unidades: number) => void
 }) {
   const [corrigiendo, setCorrigiendo] = useState(false)
   // Sin corregir nada, lo que sube es todo lo que bajó: el escaneo no congela una cifra,
