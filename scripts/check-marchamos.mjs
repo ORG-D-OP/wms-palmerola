@@ -227,6 +227,19 @@ check(
   'pero se anota igual: avisar no es rechazar',
 )
 
+// Y mira los dos lados: el plastiquito que se leyo al recibir un camion es el mismo que
+// alguien puede teclear al despachar otro. Hasta la 0169 esto no avisaba nada.
+const { id: queLlego } = await one(
+  `insert into inbound_doc (pedido, transporte, status)
+   values ('PED-800', 'CAM-800', 'RECEIVING') returning id`,
+)
+await one(`select * from poner_marchamo_de_ingreso($1, '770077')`, [queLlego])
+const deEntrada = await one(`select * from poner_marchamo($1, '770077')`, [otro])
+check(
+  deEntrada.repetido === true && deEntrada.en_el_camion === 'CAM-800',
+  'y avisa aunque el numero se haya leido en un ingreso: son los mismos plastiquitos',
+)
+
 // --- 5. quien lo puso y a que hora -------------------------------------------------------
 
 // Los tres de un golpe, en una sola transaccion. Asi se metieron al probar la 0157 contra la
@@ -315,8 +328,15 @@ const avisoAlCorregir = await one(`select * from cambiar_marchamo($1, '000012', 
   tresCamion,
 ])
 check(
-  avisoAlCorregir.repetido === true && avisoAlCorregir.en_el_camion === 'T-100',
-  'corrigiendo tambien se avisa que ese numero ya salio en otro camion, y en cual',
+  avisoAlCorregir.repetido === true,
+  'corrigiendo tambien se avisa que ese numero ya se uso en otro camion',
+)
+// Y nombra el ultimo sitio donde se vio el numero, no el ultimo camion que salio: 441829
+// esta en T-100, que ya se fue, y en T-103, que sigue en el anden. El que se puede ir a
+// mirar es el segundo.
+check(
+  avisoAlCorregir.en_el_camion === 'T-103',
+  'y nombra el camion donde se vio de ultimo, que es el que se puede ir a mirar',
 )
 const sinAviso = await one(`select * from cambiar_marchamo($1, '441829', '000013')`, [tresCamion])
 check(sinAviso.repetido === false, 'y cuando el numero es nuevo no se avisa de nada')
