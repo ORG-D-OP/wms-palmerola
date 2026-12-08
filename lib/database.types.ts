@@ -596,6 +596,20 @@ export type Database = {
             referencedColumns: ["code"]
           },
           {
+            foreignKeyName: "devolucion_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "despacho_progreso"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "sales_order"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "devolucion_packaging_level_id_fkey"
             columns: ["packaging_level_id"]
             isOneToOne: false
@@ -636,6 +650,104 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "productos_con_existencia"
             referencedColumns: ["product_id"]
+          },
+        ]
+      }
+      devolucion_salida: {
+        Row: {
+          destino: string
+          devolucion_id: string
+          id: string
+          location_id: string | null
+          nota: string | null
+          qty_base: number
+          salio_at: string
+          salio_por: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          destino: string
+          devolucion_id: string
+          id?: string
+          location_id?: string | null
+          nota?: string | null
+          qty_base: number
+          salio_at?: string
+          salio_por?: string | null
+        }
+        Update: {
+          destino?: string
+          devolucion_id?: string
+          id?: string
+          location_id?: string | null
+          nota?: string | null
+          qty_base?: number
+          salio_at?: string
+          salio_por?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "devolucion_salida_devolucion_id_fkey"
+            columns: ["devolucion_id"]
+            isOneToOne: false
+            referencedRelation: "devolucion"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_devolucion_id_fkey"
+            columns: ["devolucion_id"]
+            isOneToOne: false
+            referencedRelation: "en_la_jaula"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "anden_de_carga"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "anden_de_recibo"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "conteos_pendientes"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "inventario"
+            referencedColumns: ["location_id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "location"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "posicion_detalle"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "devolucion_salida_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "retornables"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -4341,7 +4453,6 @@ export type Database = {
           camion: string | null
           destino: string | null
           dias: number | null
-          origen_adivinado: boolean | null
           expiry_date: string | null
           id: string | null
           jaula: string | null
@@ -4350,6 +4461,7 @@ export type Database = {
           motivo: string | null
           motivo_code: string | null
           nota: string | null
+          origen_adivinado: boolean | null
           por_caja: number | null
           producto: string | null
           qty_base: number | null
@@ -6085,6 +6197,10 @@ export type Database = {
       }
       corregir_chequeo: {
         Args: { p_cajas: number; p_order_line_id: string }
+        Returns: number
+      }
+      corregir_chequeo_de_producto: {
+        Args: { p_order_id: string; p_sku: string; p_unidades: number }
         Returns: number
       }
       corregir_chequeo_en_unidades: {
