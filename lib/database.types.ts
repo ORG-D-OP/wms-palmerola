@@ -1051,6 +1051,70 @@ export type Database = {
           },
         ]
       }
+      ingreso_marchamo: {
+        Row: {
+          codigo: string
+          doc_id: string
+          id: string
+          orden: number
+          puesto_at: string
+          puesto_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          doc_id: string
+          id?: string
+          orden?: never
+          puesto_at?: string
+          puesto_by?: string | null
+        }
+        Update: {
+          codigo?: string
+          doc_id?: string
+          id?: string
+          orden?: never
+          puesto_at?: string
+          puesto_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ingreso_marchamo_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_doc"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingreso_marchamo_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: false
+            referencedRelation: "inbound_progress"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingreso_marchamo_doc_id_fkey"
+            columns: ["doc_id"]
+            isOneToOne: false
+            referencedRelation: "ingreso_abierto"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingreso_marchamo_puesto_by_fkey"
+            columns: ["puesto_by"]
+            isOneToOne: false
+            referencedRelation: "disponibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingreso_marchamo_puesto_by_fkey"
+            columns: ["puesto_by"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lane: {
         Row: {
           aisle_code: string | null
@@ -6534,6 +6598,10 @@ export type Database = {
           level: Database["public"]["Enums"]["packaging_code"]
           lpn_id: string
         }[]
+      }
+      manda_sobre: {
+        Args: { p_role: Database["public"]["Enums"]["user_role"] }
+        Returns: boolean
       }
       manda_sobre_personal: {
         Args: Record<PropertyKey, never>
