@@ -36,10 +36,23 @@ const Codigo = z
   .min(3, 'Ese código viene a medias: escanéalo otra vez.')
   .max(64, 'Eso es muy largo para ser un código de producto.')
 
-const Cajas = z.coerce
-  .number({ message: 'Di cuántas cajas volvieron.' })
-  .positive('Las cajas que volvieron son más de cero.')
-  .max(9999, 'Eso son demasiadas cajas para una devolución.')
+/**
+ * Cajas y sueltas por separado, como en todo el resto del sistema.
+ *
+ * Enteras las dos: media caja son unidades sueltas, y media bolsa no existe. Cualquiera de
+ * las dos puede ir vacía —vuelven seis cajas y nada más, o nueve bolsas y nada más—, pero no
+ * las dos, y eso se mira ya juntas.
+ */
+const Enteras = (que: string) =>
+  z.coerce
+    .number({ message: `Di cuántas ${que} volvieron.` })
+    .int(`Las ${que} van en números enteros.`)
+    .min(0, `Las ${que} no pueden ser menos de cero.`)
+    .max(99999, `Eso son demasiadas ${que} para una devolución.`)
+    .default(0)
+
+const Cajas = Enteras('cajas')
+const Sueltas = Enteras('sueltas')
 
 const Motivo = z
   .string()
@@ -49,11 +62,14 @@ const Motivo = z
 
 const Lote = z.string().trim().max(32, 'El lote no es tan largo.').optional()
 
+/**
+ * El vencimiento no es opcional: es lo que decide si eso se vuelve a vender, y leerlo es
+ * mirar la caja que ya se tiene en la mano. El lote sí, que no siempre está legible.
+ */
 const Vence = z
   .string()
   .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'El vencimiento va como lo pide el campo: año, mes y día.')
-  .optional()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Léele el vencimiento a la caja: año, mes y día.')
 
 const Nota = z.string().trim().max(500, 'Más corto: con una línea se entiende.').optional()
 
@@ -61,8 +77,6 @@ export type Producto = {
   sku: string
   nombre: string
   porCaja: number
-  /** Si lleva vencimiento hay que leerlo de la caja antes de mandar nada. */
-  fefo: boolean
 }
 
 /**
@@ -99,19 +113,24 @@ export async function verProducto(codigo: string): Promise<{ ok: true; producto:
       sku: data.sku ?? '',
       nombre: data.name ?? '',
       porCaja: Number(caja?.qty_base_units ?? 0),
-      fefo: data.requires_fefo ?? false,
     },
   }
 }
 
-const Vuelta = z.object({
-  codigo: Codigo,
-  cajas: Cajas,
-  motivo: Motivo,
-  lote: Lote,
-  vence: Vence,
-  nota: Nota,
-})
+const Vuelta = z
+  .object({
+    codigo: Codigo,
+    cajas: Cajas,
+    sueltas: Sueltas,
+    motivo: Motivo,
+    lote: Lote,
+    vence: Vence,
+    nota: Nota,
+  })
+  .refine((v) => v.cajas + v.sueltas > 0, {
+    message: 'Di cuántas cajas o cuántas sueltas volvieron.',
+    path: ['cajas'],
+  })
 
 /** Recibirla en el andén: entra a la jaula y se queda ahí hasta que alguien la mire. */
 export async function registrar(
@@ -129,9 +148,10 @@ export async function registrar(
     .rpc('registrar_devolucion', {
       p_codigo: parsed.data.codigo,
       p_cajas: parsed.data.cajas,
+      p_sueltas: parsed.data.sueltas,
       p_motivo: parsed.data.motivo,
       p_lote: parsed.data.lote || undefined,
-      p_vence: parsed.data.vence || undefined,
+      p_vence: parsed.data.vence,
       p_nota: parsed.data.nota || undefined,
     })
     .single()

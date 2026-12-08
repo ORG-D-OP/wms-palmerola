@@ -36,6 +36,7 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
   const [producto, setProducto] = useState<Producto | null>(null)
   const [motivo, setMotivo] = useState(motivos[0]?.code ?? '')
   const [cajas, setCajas] = useState('')
+  const [sueltas, setSueltas] = useState('')
   const [lote, setLote] = useState('')
   const [vence, setVence] = useState('')
   const [nota, setNota] = useState('')
@@ -49,6 +50,7 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
     setCodigo(null)
     setProducto(null)
     setCajas('')
+    setSueltas('')
     setLote('')
     setVence('')
     setNota('')
@@ -73,10 +75,11 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
     empezar(async () => {
       const res = await registrar({
         codigo,
-        cajas,
+        cajas: cajas || 0,
+        sueltas: sueltas || 0,
         motivo,
         lote: lote || undefined,
-        vence: vence || undefined,
+        vence,
         nota: nota || undefined,
       })
       if (!res.ok) return setError(res.error)
@@ -103,8 +106,9 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
     )
   }
 
-  const cuantas = Number(cajas)
-  const unidades = Number.isFinite(cuantas) && cuantas > 0 ? cuantas * producto.porCaja : 0
+  const enteras = Math.max(0, Math.trunc(Number(cajas) || 0))
+  const bolsas = Math.max(0, Math.trunc(Number(sueltas) || 0))
+  const unidades = enteras * producto.porCaja + bolsas
 
   return (
     <div className="flex flex-col gap-4">
@@ -118,24 +122,43 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
         </span>
       </div>
 
-      <label className="flex flex-col gap-1">
-        <span className={ETIQUETA}>Cuántas cajas</span>
-        <input
-          type="number"
-          inputMode="decimal"
-          step="any"
-          min="0"
-          value={cajas}
-          onChange={(e) => setCajas(e.target.value)}
-          autoFocus
-          className={CAMPO}
-        />
-        {unidades > 0 ? (
-          <span className="text-sm text-azul/60">
-            Son {plural(unidades, 'unidad', 'unidades')}.
-          </span>
-        ) : null}
-      </label>
+      {/*
+        Cajas y sueltas por separado, como al surtir. Lo que vuelve de ruta vuelve roto por la
+        mitad —seis cajas y nueve bolsas—, y antes había un solo campo con decimales: el que
+        recibía tenía que dividir de cabeza para teclear 6.375.
+      */}
+      <div className="flex gap-3">
+        <label className="flex flex-1 flex-col gap-1">
+          <span className={ETIQUETA}>Cajas</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            step="1"
+            min="0"
+            value={cajas}
+            onChange={(e) => setCajas(e.target.value)}
+            autoFocus
+            className={CAMPO}
+          />
+        </label>
+        <label className="flex flex-1 flex-col gap-1">
+          <span className={ETIQUETA}>Sueltas</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            step="1"
+            min="0"
+            value={sueltas}
+            onChange={(e) => setSueltas(e.target.value)}
+            className={CAMPO}
+          />
+        </label>
+      </div>
+      {unidades > 0 ? (
+        <span className="-mt-2 text-sm text-azul/60">
+          Son {plural(unidades, 'unidad', 'unidades')} en total.
+        </span>
+      ) : null}
 
       <label className="flex flex-col gap-1">
         <span className={ETIQUETA}>Por qué volvió</span>
@@ -155,11 +178,11 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
 
       <div className="flex gap-3">
         <label className="flex flex-1 flex-col gap-1">
-          <span className={ETIQUETA}>Lote</span>
+          <span className={ETIQUETA}>Lote (si se lee)</span>
           <input value={lote} onChange={(e) => setLote(e.target.value)} className={CAMPO} />
         </label>
         <label className="flex flex-1 flex-col gap-1">
-          <span className={ETIQUETA}>{producto.fefo ? 'Vence' : 'Vence (si trae)'}</span>
+          <span className={ETIQUETA}>Vence</span>
           <input
             type="date"
             value={vence}
@@ -181,7 +204,12 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
 
       {error ? <Aviso>{error}</Aviso> : null}
 
-      <button type="button" onClick={guardar} disabled={pending} className={BOTON}>
+      <button
+        type="button"
+        onClick={guardar}
+        disabled={pending || unidades <= 0 || !vence}
+        className={BOTON}
+      >
         {pending ? 'Recibiendo…' : 'Recibir'}
       </button>
       <button type="button" onClick={limpiar} className={BOTON_SUAVE}>

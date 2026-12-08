@@ -7,6 +7,7 @@ import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { plural } from '@/lib/plural'
 import { resolver, type Resuelta } from './actions'
 import { fecha } from '@/lib/fechas'
+import { textoCajas } from '@/lib/cajas'
 
 export type EnLaJaula = {
   id: string
@@ -21,6 +22,8 @@ export type EnLaJaula = {
   motivo: string
   destino: string
   registradaPor: string | null
+  /** Si ya lleva más días en la jaula de los que dice `site.dias_en_jaula_avisa`. */
+  llevaMucho: boolean
 }
 
 const DESTINOS = [
@@ -87,14 +90,22 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
               <span className="min-w-0 truncate">
                 {f.sku} {f.producto}
               </span>
-              <span className="shrink-0 text-sm tabular-nums text-azul/70">
+              {/*
+                Los días ya estaban aquí; lo que se añade es que la que lleva demasiado deja
+                de estar apagada. No va en rojo a propósito: el rojo del manual es para
+                errores, y esto no es un error, es que alguien tiene que venir a mirarla.
+              */}
+              <span
+                className={`shrink-0 text-sm tabular-nums ${
+                  f.llevaMucho ? 'font-medium text-azul' : 'text-azul/70'
+                }`}
+              >
                 {f.dias === 0 ? 'hoy' : `hace ${plural(f.dias, 'día', 'días')}`}
               </span>
             </span>
 
             <span className="text-sm text-azul/70">
-              {plural(f.cantidad, 'unidad', 'unidades')}
-              {f.porCaja > 1 ? ` · ${f.cantidad / f.porCaja} × ${f.porCaja}` : ''}
+              {textoCajas(f.cantidad, f.porCaja)}
               {f.lote ? ` · Lote ${f.lote}` : ''}
               {f.vence ? ` · Vence ${fecha(f.vence)}` : ''}
             </span>
