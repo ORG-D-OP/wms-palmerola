@@ -171,11 +171,20 @@ check(cuarto?.includes('hasta 3 marchamos'), 'un camion lleva tres marchamos y n
 const repetido = await falla(`select * from poner_marchamo($1, '000001')`, [tresCamion])
 check(
   repetido?.includes('ya está anotado'),
-  'el mismo numero no se cuenta dos veces en el mismo camion, ni con ceros de mas ni con espacios',
+  'el mismo numero no se cuenta dos veces en el mismo camion, ni con espacios de mas',
 )
 
 const vacio = await falla(`select * from poner_marchamo($1, '   ')`, [tresCamion])
 check(vacio?.includes('Escribe o escanea'), 'y un marchamo en blanco no es un marchamo')
+
+// Y no se rellenan los ceros que falten. Rellenar daria por bueno cualquier numero corto
+// teclado por error, y no se sabria hasta que el papel no cuadrara.
+const corto = await falla(`select * from poner_marchamo($1, '441')`, [tresCamion])
+check(corto?.includes('trae 3'), 'cinco digitos o tres no se rellenan con ceros: no entran')
+check(
+  corto?.includes('ceros de adelante'),
+  'y se dice por que, que el perno verde lleva ceros y la mano los salta',
+)
 
 // El escaneo que se fue al campo de al lado. La caja de los marchamos aparece debajo de la de
 // productos y se queda con lo que teclea el lector, asi que esto pasa de verdad: el chequeador
@@ -269,6 +278,54 @@ const yaSalio = await falla(`select * from poner_marchamo($1, '000009')`, [camio
 check(yaSalio?.includes('ya salió'), 'al camion que ya salio no se le añaden marchamos')
 const noSeQuita = await falla(`select quitar_marchamo($1, '441829')`, [camion])
 check(noSeQuita?.includes('ya salió'), 'ni se le quitan: lo que salio queda congelado')
+
+// --- 6b. y el que esta mal pero cabe en la regla se corrige en su renglon ---------------
+
+// 105908 por 105907 son seis digitos y estan mal: ninguna regla lo ve, asi que se edita.
+const beto = await gente('beto@ejemplo.test', 'chequeador')
+await como(beto)
+await one(`select * from cambiar_marchamo($1, '000002', '000012')`, [tresCamion])
+
+const tras = await todas(`select * from marchamos_del_camion($1)`, [tresCamion])
+check(
+  tras.map((m) => m.codigo).join(' ') === '000001 000012',
+  'el numero corregido se queda en su renglon: el orden de la lista es el de las puertas',
+)
+check(
+  tras[1].puso === 'ana' && tras[1].corrigio === 'beto',
+  'y quedan las dos firmas: quien anoto el plastiquito y quien puso el numero que consta',
+)
+check(tras[0].corrigio === '', 'el que nadie toco no tiene nada que contar')
+
+const aOtroQueEsta = await falla(`select * from cambiar_marchamo($1, '000012', '000001')`, [tresCamion])
+check(
+  aOtroQueEsta?.includes('ya está anotado'),
+  'no se corrige a un numero que ya esta en el mismo camion',
+)
+
+const malAlCorregir = await falla(`select * from cambiar_marchamo($1, '000012', 'AB12')`, [tresCamion])
+check(malAlCorregir?.includes('sin letras'), 'y la regla del formato vale igual al corregir')
+
+const noEsta = await falla(`select * from cambiar_marchamo($1, '777777', '888888')`, [tresCamion])
+check(noEsta?.includes('no está anotado'), 'y corregir uno que no esta en el camion lo dice')
+
+// El aviso del numero repetido vale igual corrigiendo: quien acaba de arreglar un digito y
+// cae en el marchamo de otro camion probablemente lo arreglo mal.
+const avisoAlCorregir = await one(`select * from cambiar_marchamo($1, '000012', '441829')`, [
+  tresCamion,
+])
+check(
+  avisoAlCorregir.repetido === true && avisoAlCorregir.en_el_camion === 'T-100',
+  'corrigiendo tambien se avisa que ese numero ya salio en otro camion, y en cual',
+)
+const sinAviso = await one(`select * from cambiar_marchamo($1, '441829', '000013')`, [tresCamion])
+check(sinAviso.repetido === false, 'y cuando el numero es nuevo no se avisa de nada')
+
+const noSeCorrige = await falla(`select * from cambiar_marchamo($1, '441829', '441820')`, [camion])
+check(
+  noSeCorrige?.includes('ya salió'),
+  'el camion que ya salio no se corrige: lo que salio queda congelado',
+)
 
 // --- 7. los permisos --------------------------------------------------------------------
 

@@ -5646,6 +5646,20 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      cambiar_marchamo: {
+        Args: { p_nuevo: string; p_order_id: string; p_viejo: string }
+        Returns: {
+          en_el_camion: string
+          repetido: boolean
+        }[]
+      }
+      cambiar_marchamo_de_ingreso: {
+        Args: { p_doc_id: string; p_nuevo: string; p_viejo: string }
+        Returns: {
+          en_el_camion: string
+          repetido: boolean
+        }[]
+      }
       cambiar_rol: {
         Args: { p_id: string; p_role: Database["public"]["Enums"]["user_role"] }
         Returns: {
@@ -6560,10 +6574,15 @@ export type Database = {
           sku: string
         }[]
       }
+      marchamo_limpio: {
+        Args: { p_codigo: string }
+        Returns: string
+      }
       marchamos_del_camion: {
         Args: { p_order_id: string }
         Returns: {
           codigo: string
+          corrigio: string
           cuando: string
           puso: string
         }[]
@@ -6572,6 +6591,7 @@ export type Database = {
         Args: { p_doc_id: string }
         Returns: {
           codigo: string
+          corrigio: string
           cuando: string
           puso: string
         }[]

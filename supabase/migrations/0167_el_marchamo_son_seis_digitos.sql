@@ -9,21 +9,19 @@
  * mientras no sabíamos el formato. Con eso, un escaneo que se va al campo equivocado o un
  * dedo que resbala quedaban guardados como si fueran un marchamo.
  *
- * **Y se rellenan con ceros a la izquierda.** Quien teclea 441 teniendo 000441 en la mano
- * está anotando el mismo plastiquito, y si se guardaran distintos el histórico no cuadraría
- * con el papel. Se guarda 000441, que es lo que está impreso.
+ * **Son seis, y los seis los escribe quien lo tiene en la mano.** El sistema no rellena con
+ * ceros: si rellenara, cinco dígitos teclelados por error pasarían por bueno y nadie se
+ * enteraría hasta que el papel no cuadrara. Si el plastiquito dice 000441, se escriben los
+ * tres ceros; si faltan, la caja lo dice y no guarda nada.
  *
- * Se van tres pruebas de hoy que no cumplen —un 1123545 y un 12121231231231—, porque no son
+ * Se van dos pruebas de hoy que no cumplen —un 1123545 y un 12121231231231—, porque no son
  * marchamos de nada y con ellas dentro la regla no se puede poner.
  *
  * Si aparece un lote con otro largo, esto es un número en dos sitios y una expresión regular.
  */
 
-delete from ingreso_marchamo where codigo !~ '^[0-9]{1,6}$';
-delete from despacho_marchamo where codigo !~ '^[0-9]{1,6}$';
-
-update ingreso_marchamo set codigo = lpad(codigo, 6, '0') where length(codigo) < 6;
-update despacho_marchamo set codigo = lpad(codigo, 6, '0') where length(codigo) < 6;
+delete from ingreso_marchamo where codigo !~ '^[0-9]{6}$';
+delete from despacho_marchamo where codigo !~ '^[0-9]{6}$';
 
 alter table ingreso_marchamo drop constraint if exists ingreso_marchamo_codigo_check;
 alter table ingreso_marchamo add constraint ingreso_marchamo_son_seis_digitos
@@ -34,11 +32,11 @@ alter table despacho_marchamo add constraint despacho_marchamo_son_seis_digitos
   check (codigo ~ '^[0-9]{6}$');
 
 comment on column ingreso_marchamo.codigo is
-  'Los seis dígitos impresos en el plastiquito. Si se teclean menos se rellena con ceros a la '
-  'izquierda, que es como viene impreso el perno verde: 441 y 000441 son el mismo marchamo.';
+  'Los seis dígitos impresos en el plastiquito, tal como vienen y con sus ceros de adelante. '
+  'Ni se rellena ni se recorta: lo que no sean seis dígitos no entra.';
 comment on column despacho_marchamo.codigo is
-  'Los seis dígitos impresos en el plastiquito. Si se teclean menos se rellena con ceros a la '
-  'izquierda, que es como viene impreso el perno verde: 441 y 000441 son el mismo marchamo.';
+  'Los seis dígitos impresos en el plastiquito, tal como vienen y con sus ceros de adelante. '
+  'Ni se rellena ni se recorta: lo que no sean seis dígitos no entra.';
 
 /** El mensaje es el mismo en las dos pantallas, así que la regla vive en un solo sitio. */
 create or replace function marchamo_limpio(p_codigo text) returns text
@@ -52,16 +50,25 @@ begin
   if v !~ '^[0-9]+$' then
     raise exception 'El marchamo son números, sin letras ni guiones: %', v;
   end if;
+  -- Al que le faltan se le dice por qué, que es el error fácil de cometer: el perno verde
+  -- lleva ceros delante y la mano los salta. No se rellenan aquí a propósito —rellenar haría
+  -- bueno un número que nadie leyó.
+  if length(v) < 6 then
+    raise exception
+      'El marchamo son 6 dígitos y ése trae %: escribe también los ceros de adelante (%)',
+      length(v), v;
+  end if;
   if length(v) > 6 then
     raise exception 'El marchamo son 6 dígitos y ése trae %: %', length(v), v;
   end if;
-  return lpad(v, 6, '0');
+  return v;
 end;
 $f$;
 
 comment on function marchamo_limpio(text) is
-  'Deja el marchamo como está impreso: seis dígitos, rellenando con ceros a la izquierda. Se '
-  'queja con el mensaje que lee el chequeador si le llega otra cosa.';
+  'Comprueba que el marchamo sean los seis dígitos impresos y lo devuelve tal cual. No '
+  'rellena con ceros: eso daría por bueno un número corto. Se queja con el mensaje que lee '
+  'el chequeador.';
 
 revoke execute on function marchamo_limpio(text) from public;
 grant execute on function marchamo_limpio to authenticated;
