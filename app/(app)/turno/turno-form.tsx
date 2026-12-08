@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useActionState, useState, useTransition } from 'react'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
@@ -227,6 +228,7 @@ function CambiarAnden({ actual, andenes }: { actual: string | null; andenes: And
   const [aviso, setAviso] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const router = useRouter()
 
   if (andenes.length === 0) return null
 
@@ -241,6 +243,8 @@ function CambiarAnden({ actual, andenes }: { actual: string | null; andenes: And
           ? `Pasas a ${res.anden ?? 'toda la bodega'}. Soltaste ${plural(res.liberadas, 'tarea', 'tareas')} sin empezar al andén que dejas.`
           : `Pasas a ${res.anden ?? 'toda la bodega'}.`,
       )
+      // La pastilla del andén vive en el armazón y no se repinta sola: ver Ingreso.
+      router.refresh()
     })
 
   return (

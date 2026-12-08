@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { ScanInput } from '@/components/ui/scan-input'
 import { Aviso, Logro } from '@/components/ui/feedback'
@@ -94,6 +95,7 @@ export function DespachoForm({
   const [cerrandoCorto, setCerrandoCorto] = useState(false)
   const [cerrando, setCerrando] = useState(false)
   const [pending, empezar] = useTransition()
+  const router = useRouter()
 
   function resolver(respuesta: Awaited<ReturnType<typeof buscarDespacho>>) {
     if (respuesta.ok) {
@@ -369,6 +371,8 @@ export function DespachoForm({
                 if (!res.ok) return setError(res.error)
                 setMovido({ anden: camion.anden!, liberadas: res.liberadas })
                 setError('')
+                // La pastilla del andén vive en el armazón y no se repinta sola: ver Ingreso.
+                router.refresh()
               })
             }
             className={`${BOTON_SUAVE} self-start`}
