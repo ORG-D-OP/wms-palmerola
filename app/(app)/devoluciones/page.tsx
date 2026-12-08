@@ -31,7 +31,7 @@ export default async function DevolucionesPage() {
     supabase
       .from('en_la_jaula')
       .select(
-        'id, dias, sku, producto, qty_base, por_caja, lot, expiry_date, nota, motivo, destino, registrada_por, lleva_mucho, queda, ya_salio',
+        'id, dias, sku, producto, qty_base, por_caja, lot, expiry_date, nota, motivo, destino, registrada_por, lleva_mucho, queda, ya_salio, camion, origen_adivinado',
       )
       .order('registrada_at'),
   ])
@@ -69,6 +69,8 @@ export default async function DevolucionesPage() {
     llevaMucho: f.lleva_mucho ?? false,
     queda: Number(f.queda ?? 0),
     yaSalio: Number(f.ya_salio ?? 0),
+    camion: f.camion ?? '',
+    origenAdivinado: f.origen_adivinado ?? false,
   }))
 
   /*
