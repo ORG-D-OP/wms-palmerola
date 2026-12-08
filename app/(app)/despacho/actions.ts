@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { requirePermission } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/errors'
 import { textoCajas } from '@/lib/cajas'
+import { plural } from '@/lib/plural'
 import type { Marchamo } from '@/components/marchamos'
 
 export type Linea = {
@@ -174,6 +175,39 @@ export async function recargarDespacho(id: string): Promise<{ ok: true; camion: 
   await requirePermission('inventario:mover')
   const supabase = await createSupabaseServerClient()
   return cargar(supabase, id)
+}
+
+/**
+ * Volver a repartir lo que faltó.
+ *
+ * El reparto corre una sola vez, al abrir el camión: lo que la bodega no tenía en ese momento
+ * queda como faltante y ahí se queda, aunque el producto aparezca después —se reabastece la
+ * cara, se reordena un pallet, llega otro camión—. `apartar_lo_que_falta` ya sabía
+ * reintentarlo, y su propio comentario decía que lo haría «cuando haya»; lo que faltaba era
+ * desde dónde pedírselo. Sin esto, mover el producto a picking no servía de nada y el camión
+ * salía corto con producto a la vista.
+ *
+ * Reintentar de más no hace daño: la cuenta es pedido menos apartado, así que una línea
+ * completa no vuelve a apartar nada.
+ */
+export async function volverARepartir(
+  id: string,
+): Promise<{ ok: true; camion: Camion; aviso: string } | Fail> {
+  await requirePermission('inventario:mover')
+
+  const supabase = await createSupabaseServerClient()
+  const { data: tareas, error } = await supabase.rpc('apartar_lo_que_falta', { p_order_id: id })
+  if (error) return fallo(error)
+
+  const recargado = await cargar(supabase, id)
+  if (!recargado.ok) return recargado
+
+  return {
+    ...recargado,
+    aviso: tareas
+      ? `${plural(tareas, 'tarea nueva', 'tareas nuevas')} de surtido.`
+      : 'Sigue sin haber producto para lo que falta.',
+  }
 }
 
 /**
