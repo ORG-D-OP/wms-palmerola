@@ -161,7 +161,7 @@ check(
 // --- Y el historico dice los dos nombres ------------------------------------------------
 
 await como(ana)
-await one(`select * from poner_marchamo($1, '4418293')`, [camion])
+await one(`select * from poner_marchamo($1, '441829')`, [camion])
 await como(jefe)
 await one(`select despachar($1, false, 'una linea bajo a la mitad')`, [camion])
 

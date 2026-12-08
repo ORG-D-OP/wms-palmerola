@@ -11,6 +11,7 @@ import { FaltaDecirQueEs } from './clase'
 import {
   abrirSinAviso,
   buscarIngreso,
+  cambiarMarchamoDeIngreso,
   camionesDelAnden,
   cerrarIngreso,
   corregirRecibo,
@@ -271,6 +272,15 @@ export function IngresoForm({
       limpiar()
       const res = await ponerMarchamoDeIngreso(id, pedido, codigo)
       if (!res.ok) return setErrorEscaneo(res.error)
+      setDoc(res.doc)
+      setAvisoMarchamo(res.aviso)
+    })
+
+  const corregirMarchamo = (id: string, pedido: string) => (viejo: string, nuevo: string) =>
+    startTransition(async () => {
+      limpiar()
+      const res = await cambiarMarchamoDeIngreso(id, pedido, viejo, nuevo)
+      if (!res.ok) return setError(res.error)
       setDoc(res.doc)
       setAvisoMarchamo(res.aviso)
     })
@@ -648,6 +658,7 @@ export function IngresoForm({
             obligatorio={false}
             pending={pending}
             onPoner={anotarMarchamo(doc.id, doc.pedido)}
+            onCambiar={corregirMarchamo(doc.id, doc.pedido)}
             onQuitar={sacarMarchamo(doc.id, doc.pedido)}
           />
           {avisoMarchamo ? <Logro>{avisoMarchamo}</Logro> : null}

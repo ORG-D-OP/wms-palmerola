@@ -670,6 +670,43 @@ export async function ponerMarchamoDeIngreso(
   }
 }
 
+/**
+ * Corregir el número de uno, mientras el camión no se haya cerrado.
+ *
+ * Se cambia en su renglón, que es el orden en que se fueron leyendo, y queda escrito quién lo
+ * corrigió.
+ */
+export async function cambiarMarchamoDeIngreso(
+  docId: string,
+  pedido: string,
+  viejo: string,
+  nuevo: string,
+): Promise<{ ok: true; doc: Documento; aviso: string | null } | Fail> {
+  await requirePermission('ingresos:administrar')
+
+  const texto = nuevo.trim()
+  if (!texto) return { ok: false, error: 'Escribe el número del marchamo.' }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc('cambiar_marchamo_de_ingreso', {
+    p_doc_id: docId,
+    p_viejo: viejo,
+    p_nuevo: texto,
+  })
+  if (error) return fallo(error)
+
+  const puesto = data?.[0]
+  const recargado = await buscarIngreso(pedido)
+  if (!recargado.ok) return recargado
+
+  return {
+    ...recargado,
+    aviso: puesto?.repetido
+      ? `Ojo: el marchamo ${texto} ya se usó en el camión ${puesto.en_el_camion}. Queda corregido, pero revísalo.`
+      : null,
+  }
+}
+
 /** Quitar uno mal tecleado, mientras el camión no se haya cerrado. */
 export async function quitarMarchamoDeIngreso(
   docId: string,

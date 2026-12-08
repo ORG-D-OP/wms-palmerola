@@ -23,7 +23,7 @@ const falla = async (sql, params) =>
  */
 let marchamos = 0
 const marchamar = (camion) =>
-  one(`select * from poner_marchamo($1, $2)`, [camion, `MARCH-${++marchamos}`])
+  one(`select * from poner_marchamo($1, $2)`, [camion, String(900000 + ++marchamos)])
 
 const { id: jefe } = await one(
   `insert into auth.users (email) values ('jefe@ejemplo.test') returning id`,

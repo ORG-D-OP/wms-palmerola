@@ -8,7 +8,8 @@ import { bootDb, check } from './lib/boot-db.mjs'
  * pantalla para anotarlos y el camion se cierra con ellos o sin ellos.
  *
  * Y son los mismos plastiquitos que en despacho: la tira blanca que se teclea y el perno
- * verde que se escanea. Por eso el numero se guarda tal como viene, con sus ceros delante.
+ * verde que se escanea. Los dos llevan seis digitos y el numero se guarda tal como viene,
+ * sin rellenar ni recortar.
  */
 const db = await bootDb()
 const one = async (sql, params) => (await db.query(sql, params)).rows[0]
@@ -57,13 +58,24 @@ check(
   'y la hora del reloj de la bodega',
 )
 
-// Los ceros importan: 000441 y 441 son dos plastiquitos distintos.
-const sinCeros = await one(`select * from poner_marchamo_de_ingreso($1, '441')`, [doc])
-check(sinCeros.repetido === false, '441 no es el mismo marchamo que 000441')
+// Y el sistema NO rellena los ceros que falten. Tecleando 441 con 000441 en la mano podria
+// parecer el mismo plastiquito, pero rellenar daria por bueno cualquier numero corto teclado
+// por error, y nadie se enteraria hasta que el papel no cuadrara. Se piden los seis.
+const sinCeros = await falla(`select * from poner_marchamo_de_ingreso($1, '441')`, [doc])
+check(sinCeros?.includes('trae 3'), 'teclear 441 no se rellena a 000441: faltan tres digitos')
+check(
+  sinCeros?.includes('ceros de adelante'),
+  'y se le dice por que, que es el error facil: el perno verde lleva ceros y la mano los salta',
+)
+check(
+  (await todas(`select * from marchamos_del_ingreso($1)`, [doc])).length === 2,
+  'y no queda nada guardado a medias',
+)
 
 // --- hasta tres, igual que en despacho ---------------------------------------------------
 
-const cuarto = await falla(`select * from poner_marchamo_de_ingreso($1, '105908')`, [doc])
+await one(`select * from poner_marchamo_de_ingreso($1, '105908')`, [doc])
+const cuarto = await falla(`select * from poner_marchamo_de_ingreso($1, '105909')`, [doc])
 check(cuarto?.includes('hasta 3 marchamos'), 'y no pasa de tres')
 
 const repetido = await falla(`select * from poner_marchamo_de_ingreso($1, '105907')`, [doc])
@@ -83,7 +95,7 @@ check(
 // --- y una vez cerrado, no se tocan -----------------------------------------------------
 
 await db.query(`update inbound_doc set status = 'CLOSED' where id = $1`, [doc])
-const tarde = await falla(`select * from poner_marchamo_de_ingreso($1, '105909')`, [doc])
+const tarde = await falla(`select * from poner_marchamo_de_ingreso($1, '105910')`, [doc])
 check(tarde?.includes('ya se cerró'), 'al camion cerrado no se le añaden marchamos')
 const noQuita = await falla(`select quitar_marchamo_de_ingreso($1, '105907')`, [doc])
 check(noQuita?.includes('ya se cerró'), 'ni se le quitan')
@@ -125,7 +137,7 @@ check(
 // --- permisos ---------------------------------------------------------------------------
 
 await como(operario)
-const sinPermiso = await falla(`select * from poner_marchamo_de_ingreso($1, 'X-1')`, [otro])
+const sinPermiso = await falla(`select * from poner_marchamo_de_ingreso($1, '000011')`, [otro])
 check(sinPermiso?.includes('chequeador'), 'el marchamo lo anota el chequeador, no el auxiliar')
 
 check(
@@ -135,6 +147,110 @@ check(
     )
   ).puede === false,
   'y por la API no se puede reescribir un marchamo anotado',
+)
+
+// --- seis digitos, ni mas ni menos -----------------------------------------------------
+
+await como(ana)
+
+// Los dos formatos de Dinant llevan seis numeros: la tira blanca imprime 105907 y el perno
+// verde 000441. Antes entraba cualquier cosa de hasta 40 caracteres, asi que un escaneo que
+// se iba al campo de al lado quedaba guardado como si fuera un marchamo.
+const conLetras = await falla(`select * from poner_marchamo_de_ingreso($1, 'AB1234')`, [doc])
+check(conLetras?.includes('sin letras'), 'un marchamo con letras no entra')
+const largo = await falla(`select * from poner_marchamo_de_ingreso($1, '1234567')`, [doc])
+check(largo?.includes('6 dígitos'), 'ni uno de siete digitos, y dice cuantos trae')
+const conGuion = await falla(`select * from poner_marchamo_de_ingreso($1, '105-907')`, [doc])
+check(conGuion?.includes('sin letras'), 'ni con guiones')
+
+// --- y el que se teclea mal se arregla en su renglon -------------------------------------
+
+// Ninguna de esas reglas ve un 105908 por 105907: son seis digitos y estan mal. Camion
+// propio, que el de arriba ya se cerro.
+const beto = await gente('beto@ejemplo.test', 'chequeador')
+await como(ana)
+const { id: abierto } = await one(
+  `insert into inbound_doc (pedido, status) values ('PED-704', 'RECEIVING') returning id`,
+)
+for (const c of ['300001', '300002', '300003']) {
+  await one(`select * from poner_marchamo_de_ingreso($1, $2)`, [abierto, c])
+}
+
+await como(beto)
+await one(`select * from cambiar_marchamo_de_ingreso($1, '300002', '300009')`, [abierto])
+
+const corregidos = await todas(`select * from marchamos_del_ingreso($1)`, [abierto])
+check(
+  corregidos.map((m) => m.codigo).join(' ') === '300001 300009 300003',
+  'el numero corregido se queda en su renglon: no cambia de puerta',
+)
+check(
+  corregidos[1].puso === 'ana' && corregidos[1].corrigio === 'beto',
+  'y queda quien lo puso y quien puso el numero que consta, que no son el mismo',
+)
+check(
+  corregidos[0].corrigio === '',
+  'el que nadie toco no dice nada: «puso Ana · corrigio Ana» no le sirve a nadie',
+)
+
+// Guardar el mismo numero no es corregir, asi que no se firma: si se firmara, este guardado
+// de Ana borraria a Beto del renglon que corrigio Beto.
+await como(ana)
+await one(`select * from cambiar_marchamo_de_ingreso($1, '300009', '300009')`, [abierto])
+check(
+  (await todas(`select * from marchamos_del_ingreso($1)`, [abierto]))[1].corrigio === 'beto',
+  'guardar el mismo numero no cuenta como correccion ni cambia de firma',
+)
+
+// Y cuando el que abrio el renglon acaba poniendo el numero que consta, ya no hay dos firmas
+// que contar: «puso Ana · corrigio Ana» no le dice nada a nadie.
+await one(`select * from cambiar_marchamo_de_ingreso($1, '300009', '300010')`, [abierto])
+check(
+  (await todas(`select * from marchamos_del_ingreso($1)`, [abierto]))[1].corrigio === '',
+  'y si al final lo corrige quien lo puso, queda una sola firma y no dos',
+)
+
+const aUnoQueEsta = await falla(`select * from cambiar_marchamo_de_ingreso($1, '300010', '300001')`, [
+  abierto,
+])
+check(
+  aUnoQueEsta?.includes('ya está anotado'),
+  'no se puede corregir a un numero que ya esta en el mismo camion',
+)
+
+const cortoAlCorregir = await falla(`select * from cambiar_marchamo_de_ingreso($1, '300010', '441')`, [
+  abierto,
+])
+check(cortoAlCorregir?.includes('trae 3'), 'y la regla de los seis digitos vale al corregir')
+
+const queNoEsta = await falla(`select * from cambiar_marchamo_de_ingreso($1, '999999', '888888')`, [
+  abierto,
+])
+check(
+  queNoEsta?.includes('no está anotado'),
+  'y corregir uno que no esta en el camion lo dice, en vez de no hacer nada',
+)
+
+await como(operario)
+const sinPermisoAlCorregir = await falla(
+  `select * from cambiar_marchamo_de_ingreso($1, '300010', '777777')`,
+  [abierto],
+)
+check(
+  sinPermisoAlCorregir?.includes('chequeador'),
+  'al auxiliar le sale lo del permiso, no lo del formato',
+)
+
+// --- cerrado el camion, lo que consta consta ---------------------------------------------
+
+await como(ana)
+await db.query(`update inbound_doc set status = 'CLOSED' where id = $1`, [abierto])
+const yaCerrado = await falla(`select * from cambiar_marchamo_de_ingreso($1, '300010', '666666')`, [
+  abierto,
+])
+check(
+  yaCerrado?.includes('ya se cerró'),
+  'el camion cerrado no cambia de marchamos, ni corrigiendolos',
 )
 
 await db.close()

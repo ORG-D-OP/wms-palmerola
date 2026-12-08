@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { requirePermission } from '@/lib/auth/session'
 import { toErrorResponse } from '@/lib/errors'
 import { textoCajas } from '@/lib/cajas'
+import type { Marchamo } from '@/components/marchamos'
 
 export type Linea = {
   id: string
@@ -47,9 +48,6 @@ export type EnDespacho = {
   chequeo: string | null
   cuando: string | null
 }
-
-/** Un marchamo puesto: el plastiquito con su numero, quien lo puso y a que hora. */
-export type Marchamo = { codigo: string; puso: string; cuando: string }
 
 export type Camion = {
   id: string
@@ -283,6 +281,42 @@ export async function ponerMarchamo(
     aviso: puesto?.repetido
       ? `Ojo: el marchamo ${parsed.data} ya salió en el camión ${puesto.en_el_camion}. Queda anotado, pero revísalo.`
       : `Marchamo ${parsed.data} anotado.`,
+  }
+}
+
+/**
+ * Corregir el número de uno, mientras el camión no haya salido.
+ *
+ * Se cambia en su renglón y no se quita y se vuelve a poner: el orden de la lista es el de las
+ * puertas, y moverlo de sitio sería decir que el plastiquito está en otra puerta.
+ */
+export async function cambiarMarchamo(
+  id: string,
+  viejo: string,
+  nuevo: string,
+): Promise<{ ok: true; camion: Camion; aviso: string } | Fail> {
+  await requirePermission('despachos:administrar')
+
+  const parsed = Codigo.safeParse(nuevo)
+  if (!parsed.success) return { ok: false, error: 'Escribe el número del marchamo.' }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc('cambiar_marchamo', {
+    p_order_id: id,
+    p_viejo: viejo,
+    p_nuevo: parsed.data,
+  })
+  if (error) return fallo(error)
+
+  const puesto = data?.[0]
+  const recargado = await cargar(supabase, id)
+  if (!recargado.ok) return recargado
+
+  return {
+    ...recargado,
+    aviso: puesto?.repetido
+      ? `Ojo: el marchamo ${parsed.data} ya salió en el camión ${puesto.en_el_camion}. Queda corregido, pero revísalo.`
+      : `Marchamo corregido: ${parsed.data}.`,
   }
 }
 

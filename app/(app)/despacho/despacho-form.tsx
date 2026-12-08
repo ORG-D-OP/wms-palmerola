@@ -10,6 +10,7 @@ import {
   abrirDeLaLista,
   abrirEnAnden,
   buscarDespacho,
+  cambiarMarchamo,
   camionesEnDespacho,
   chequear,
   corregirCantidad,
@@ -277,6 +278,15 @@ export function DespachoForm({
       setError('')
     })
 
+  const corregirMarchamo = (viejo: string, nuevo: string) =>
+    empezar(async () => {
+      const res = await cambiarMarchamo(camion.id, viejo, nuevo)
+      if (!res.ok) return setError(res.error)
+      setCamion(res.camion)
+      setAviso(res.aviso)
+      setError('')
+    })
+
   const sacarMarchamo = (codigo: string) =>
     empezar(async () => {
       const res = await quitarMarchamo(camion.id, codigo)
@@ -476,6 +486,7 @@ export function DespachoForm({
           obligatorio
           pending={pending}
           onPoner={anotarMarchamo}
+          onCambiar={corregirMarchamo}
           onQuitar={sacarMarchamo}
         />
       ) : null}

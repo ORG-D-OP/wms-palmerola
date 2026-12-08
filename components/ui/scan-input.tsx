@@ -69,17 +69,26 @@ const armados: symbol[] = []
  * `formato` solo limita a la camara: ahi el operario apunta a una hoja con varios codigos
  * y no elige cual lee. El laser y el teclado quedan libres, que es lo que hace falta
  * mientras los codigos impresos se esten corrigiendo.
+ *
+ * `digitos` es para el campo que sabe de antemano cuántos números lleva lo que entra —hoy el
+ * marchamo, que son seis—. Sube el teclado numérico y **al dedo** no le deja teclear ni una
+ * letra ni un dígito de más. Al lector no se le recorta nada a propósito: si lo que entró
+ * trae trece números o trae letras, se manda entero y el servidor dice qué trae. Recortarlo
+ * aquí sería guardar un número que nadie escaneó, que es peor que un error en pantalla.
  */
 export function ScanInput({
   label,
   disabled,
   onScan,
   formato,
+  digitos,
 }: {
   label: string
   disabled: boolean
   onScan: (code: string) => void
   formato?: FormatoDeCampo
+  /** Cuántos números lleva, cuando se sabe: limita lo que se teclea a mano, no lo escaneado. */
+  digitos?: number
 }) {
   const campo = useRef<HTMLInputElement>(null)
   const espera = useRef(0)
@@ -201,13 +210,21 @@ export function ScanInput({
           autoCapitalize="characters"
           spellCheck={false}
           enterKeyHint="search"
+          inputMode={digitos ? 'numeric' : undefined}
+          maxLength={digitos}
           placeholder="Escanea o escribe"
           className={`${CAMPO} pl-12 tabular-nums ${hayCamara ? 'pr-14' : ''}`}
           onInput={anotar}
           onKeyDown={(e) => {
-            if (!CIERRES.includes(e.key)) return
-            e.preventDefault()
-            mandar()
+            if (CIERRES.includes(e.key)) {
+              e.preventDefault()
+              mandar()
+              return
+            }
+            // Una letra en un campo de números es un dedo equivocado, no un código: no entra.
+            // Esto sólo vale para el dedo; el lector escribe por `window` y ahí no se filtra.
+            if (digitos && e.key.length === 1 && !/[0-9]/.test(e.key) && !e.ctrlKey && !e.metaKey)
+              e.preventDefault()
           }}
         />
         {hayCamara && (
