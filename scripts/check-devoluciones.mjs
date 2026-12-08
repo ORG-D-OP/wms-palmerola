@@ -530,4 +530,112 @@ check(
   'y su destino es uno solo, no «varios»',
 )
 
+// --- de donde volvio, sin que nadie lo teclee ------------------------------------------
+
+// Un despacho que ya salio con DEV-1. Se inserta como SHIPPED a mano a proposito: lo que se
+// prueba aqui es la busqueda del origen, no el circuito de despacho, que tiene sus pruebas.
+const { id: andenDeCarga } = await one(`select dock_door_id as id from anden_de_carga limit 1`)
+const salido = async (code, cajas, hace) => {
+  const { id } = await one(
+    `insert into sales_order (code, transporte, customer, status, dock_door_id, released_at,
+       shipped_at)
+     values ($1, $1, 'Pulperia del centro', 'SHIPPED', $2, now() - make_interval(days => $3),
+       now() - make_interval(days => $3)) returning id`,
+    [code, andenDeCarga, hace],
+  )
+  await one(
+    `insert into order_line (order_id, line_no, product_id, qty_base, checked_qty_base)
+     select $1, 1, id, $2, $2 from product where sku = 'DEV-1'`,
+    [id, cajas * 10],
+  )
+  return id
+}
+
+const viejo = await salido('T-DEV-VIEJO', 40, 20)
+await salido('T-DEV-NUEVO', 15, 2)
+
+const candidatos = await todas(
+  `select * from de_donde_pudo_volver((select id from product where sku = 'DEV-1'))`,
+)
+check(candidatos.length === 2, 'los dos despachos que llevaron ese producto salen de candidatos')
+check(candidatos[0].camion === 'T-DEV-NUEVO', 'y el mas reciente va primero, que es el probable')
+check(Number(candidatos[0].salieron) === 150, 'con lo que subio al camion: quince cajas de diez')
+check(candidatos[0].cliente === 'Pulperia del centro', 'y el cliente, para poder reclamarle')
+check(Number(candidatos[0].dias) === 2, 'y hace cuantos dias salio')
+
+await como(chequeador)
+const adivinada = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(adivinada.camion === 'T-DEV-NUEVO', 'la devolucion se cuelga sola del ultimo que salio')
+check(
+  (await one(`select origen_adivinado from devolucion where id = $1`, [adivinada.devolucion_id]))
+    .origen_adivinado === true,
+  'y queda marcada como adivinada: nadie la tecleo y no es un dato para reclamar a ciegas',
+)
+check(
+  Number(adivinada.salieron) === 150 && Number(adivinada.ya_volvieron) === 10,
+  'y dice cuanto salio y cuanto ha vuelto ya, contando esta',
+)
+check(adivinada.de_mas === false, 'diez de ciento cincuenta no es de mas')
+
+// Lo que pone alguien a mano manda, y entonces deja de estar marcado como adivinado.
+const aMano = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01', p_order_id => $1)`,
+  [viejo],
+)
+check(aMano.camion === 'T-DEV-VIEJO', 'escogiendo otro despacho, se guarda ese')
+check(
+  (await one(`select origen_adivinado from devolucion where id = $1`, [aMano.devolucion_id]))
+    .origen_adivinado === false,
+  'y deja de estar marcada como adivinada: eso lo escogio una persona',
+)
+
+// Volver mas de lo que salio se dice y se recibe igual: es el criterio del marchamo repetido.
+const deMas = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 20, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(deMas.de_mas === true, 'vuelven doscientas de las ciento cincuenta que salieron: lo dice')
+check(
+  Number(deMas.cantidad) === 200,
+  'y la recibe igual: rechazarla dejaria producto fisico sin sitio en el sistema',
+)
+
+// Sin ningun despacho que la explique, entra con el origen en blanco.
+await producto('DEV-SIN')
+await como(chequeador)
+const huerfana = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-SIN', p_cajas => 1, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(huerfana.camion === '', 'un producto que nunca salio de aqui no tiene camion que ensenar')
+check(
+  (await one(`select order_id, origen_adivinado from devolucion where id = $1`, [
+    huerfana.devolucion_id,
+  ])).order_id === null,
+  'y entra igual, sin origen: el camion pudo salir antes de que esto existiera',
+)
+check(huerfana.de_mas === false, 'y sin nada con que comparar no avisa de nada')
+
+// La ventana: lo que salio hace mucho ya no es candidato de nada.
+const soloNuevo = await todas(
+  `select * from de_donde_pudo_volver((select id from product where sku = 'DEV-1'), 5)`,
+)
+check(
+  soloNuevo.length === 1 && soloNuevo[0].camion === 'T-DEV-NUEVO',
+  'con la ventana en cinco dias, el que salio hace veinte deja de ser candidato',
+)
+
+// Y la jaula lo ensena, con el aviso de que es adivinado.
+const enJaula = await one(`select camion, origen_adivinado from en_la_jaula where id = $1`, [
+  adivinada.devolucion_id,
+])
+check(
+  enJaula.camion === 'T-DEV-NUEVO' && enJaula.origen_adivinado === true,
+  'la jaula dice de que camion se cree que vino, y que eso lo adivino el sistema',
+)
+
 await db.close()

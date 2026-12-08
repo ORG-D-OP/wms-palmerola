@@ -28,6 +28,9 @@ export type EnLaJaula = {
   queda: number
   /** Lo que ya salió a pedazos. Cero en la mayoría. */
   yaSalio: number
+  /** De qué camión se cree que vino, y si eso lo adivinó el sistema. */
+  camion: string
+  origenAdivinado: boolean
 }
 
 const DESTINOS = [
@@ -122,6 +125,16 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
             </span>
 
             <span className="text-sm">{f.motivo}</span>
+            {/*
+              De dónde vino. Se dice «parece» cuando lo adivinó el sistema, porque la
+              diferencia entre eso y un dato que alguien escogió es la que importa el día que
+              haya que reclamarle a un transportista.
+            */}
+            {f.camion ? (
+              <span className="text-sm text-azul/70">
+                {f.origenAdivinado ? 'Parece del camión' : 'Del camión'} {f.camion}
+              </span>
+            ) : null}
             {f.nota ? <span className="text-sm text-azul/70">{f.nota}</span> : null}
             {f.registradaPor ? (
               <span className="text-sm text-azul/50">La recibió {f.registradaPor}</span>

@@ -5,6 +5,7 @@ import { ScanInput } from '@/components/ui/scan-input'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { plural } from '@/lib/plural'
+import { textoCajas } from '@/lib/cajas'
 import { registrar, verProducto, type Producto, type Recibida } from './actions'
 
 export type Motivo = { code: string; name: string; destino: string }
@@ -40,6 +41,8 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
   const [lote, setLote] = useState('')
   const [vence, setVence] = useState('')
   const [nota, setNota] = useState('')
+  /** De qué despacho vino. Arranca en el que adivina la base y se puede cambiar o vaciar. */
+  const [orderId, setOrderId] = useState('')
   const [hecho, setHecho] = useState<Recibida | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, empezar] = useTransition()
@@ -54,6 +57,7 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
     setLote('')
     setVence('')
     setNota('')
+    setOrderId('')
     setError(null)
   }
 
@@ -66,6 +70,7 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
       if (!res.ok) return setError(res.error)
       setCodigo(texto.trim().toUpperCase())
       setProducto(res.producto)
+      setOrderId(res.producto.candidatos[0]?.orderId ?? '')
     })
   }
 
@@ -80,6 +85,7 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
         motivo,
         lote: lote || undefined,
         vence,
+        orderId: orderId || undefined,
         nota: nota || undefined,
       })
       if (!res.ok) return setError(res.error)
@@ -99,6 +105,10 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
           <Logro>
             {hecho.sku} {hecho.nombre} · {plural(hecho.cantidad, 'unidad', 'unidades')} en{' '}
             {hecho.jaula} — {hecho.motivo}.
+            {hecho.camion ? ` Del camión ${hecho.camion}.` : ''}
+            {hecho.deMas
+              ? ` Ojo: de ese producto salieron ${hecho.salieron} y ya vuelven ${hecho.yaVolvieron}.`
+              : ''}
           </Logro>
         ) : null}
         {error ? <Aviso>{error}</Aviso> : null}
@@ -109,6 +119,7 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
   const enteras = Math.max(0, Math.trunc(Number(cajas) || 0))
   const bolsas = Math.max(0, Math.trunc(Number(sueltas) || 0))
   const unidades = enteras * producto.porCaja + bolsas
+  const deDonde = producto.candidatos.find((c) => c.orderId === orderId)
 
   return (
     <div className="flex flex-col gap-4">
@@ -158,6 +169,44 @@ export function Recibir({ motivos, jaula }: { motivos: Motivo[]; jaula: string }
         <span className="-mt-2 text-sm text-azul/60">
           Son {plural(unidades, 'unidad', 'unidades')} en total.
         </span>
+      ) : null}
+
+      {/*
+        De dónde vino, ya puesto.
+
+        Se pregunta no preguntando: la base adivina el último despacho que salió con ese
+        producto y aquí sale escogido, así que el que está en el andén no teclea nada. Está
+        para corregirlo cuando se sabe, y para poder decir «no sé», que es una respuesta
+        válida —el camión pudo salir antes de que esto existiera—.
+      */}
+      {producto.candidatos.length > 0 ? (
+        <label className="flex flex-col gap-1">
+          <span className={ETIQUETA}>De qué camión</span>
+          <select
+            value={orderId}
+            onChange={(e) => setOrderId(e.target.value)}
+            className={CAMPO}
+          >
+            {producto.candidatos.map((c) => (
+              <option key={c.orderId} value={c.orderId}>
+                {c.camion} · {c.dias === 0 ? 'hoy' : `hace ${plural(c.dias, 'día', 'días')}`}
+                {c.cliente ? ` · ${c.cliente}` : ''}
+              </option>
+            ))}
+            <option value="">No sé de dónde vino</option>
+          </select>
+          {deDonde ? (
+            <span className="text-sm text-azul/60">
+              Llevaba {textoCajas(deDonde.salieron, producto.porCaja)}
+              {deDonde.yaVolvieron > 0
+                ? `, y ya volvieron ${textoCajas(deDonde.yaVolvieron, producto.porCaja)}`
+                : ''}
+              {unidades > 0 && deDonde.yaVolvieron + unidades > deDonde.salieron
+                ? '. Con ésta vuelve más de lo que salió: se recibe igual, pero revísalo.'
+                : '.'}
+            </span>
+          ) : null}
+        </label>
       ) : null}
 
       <label className="flex flex-col gap-1">
