@@ -69,19 +69,23 @@ check(
 
 await como(auxiliar)
 const noEsSuyo = await falla(
-  `select * from registrar_devolucion('DEV-1', 3, 'CLIENTE_CERRADO')`,
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 3, p_sueltas => 0, p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
 )
 check(noEsSuyo?.includes('atiende el andén'), 'el auxiliar no registra devoluciones')
 
 await como(chequeador)
-const sinMotivo = await falla(`select * from registrar_devolucion('DEV-1', 3, 'INVENTADO')`)
+const sinMotivo = await falla(`select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 3, p_sueltas => 0, p_motivo => 'INVENTADO', p_vence => '2027-03-01')`)
 check(sinMotivo?.includes('Escoge por qué'), 'y sin un motivo del catálogo no entra nada')
 
-const sinCajas = await falla(`select * from registrar_devolucion('DEV-1', 0, 'CLIENTE_CERRADO')`)
-check(sinCajas?.includes('cuántas cajas'), 'ni sin decir cuántas cajas volvieron')
+const sinNada = await falla(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 0, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(sinNada?.includes('cuántas cajas y cuántas sueltas'), 'ni sin decir cuánto volvió')
+
 
 const vuelta = await one(
-  `select * from registrar_devolucion('DEV-1', 3, 'CLIENTE_CERRADO', 'L-RUTA')`,
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 3, p_sueltas => 0, p_motivo => 'CLIENTE_CERRADO', p_lote => 'L-RUTA', p_vence => '2027-03-01')`,
 )
 check(Number(vuelta.cantidad) === 30, 'tres cajas de diez son treinta unidades')
 check(vuelta.jaula === jaula.code, 'y entran a la jaula')
@@ -207,7 +211,7 @@ check(otraVez?.includes('ya se resolvió'), 'resolverla dos veces no mueve nada'
 
 await como(chequeador)
 const averiada = await one(
-  `select * from registrar_devolucion('DEV-1', 2, 'AVERIADO_RUTA', 'L-RUTA')`,
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 2, p_sueltas => 0, p_motivo => 'AVERIADO_RUTA', p_lote => 'L-RUTA', p_vence => '2027-03-01')`,
 )
 
 await como(jefe)
@@ -240,7 +244,7 @@ const otroHueco = await one(`${bocaVacia([caraDePicking.carril, hueco.carril])} 
 await one(`select reasignar_area(array[$1::uuid], 'CALIDAD')`, [otroHueco.id])
 
 await como(chequeador)
-const cerrada = await one(`select * from registrar_devolucion('DEV-1', 1, 'CLIENTE_CERRADO')`)
+const cerrada = await one(`select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0, p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`)
 await como(jefe)
 const aManoACalidad = await one(
   `select * from resolver_devolucion($1, null, 'CALIDAD', 'Vino mojada del camión')`,
@@ -260,7 +264,7 @@ check(
 check(leeCalidad?.quien !== null, 'y sabe quién la retuvo')
 
 await como(chequeador)
-const vencida = await one(`select * from registrar_devolucion('DEV-1', 1, 'VENCIDO_RUTA')`)
+const vencida = await one(`select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0, p_motivo => 'VENCIDO_RUTA', p_vence => '2027-03-01')`)
 await como(jefe)
 const aDesguace = await one(`select * from resolver_devolucion($1)`, [vencida.devolucion_id])
 check(aDesguace.destino === 'DESGUACE', 'lo vencido se va al desguace sin preguntar dónde')
@@ -277,7 +281,7 @@ check(
 )
 
 await como(chequeador)
-const parecia = await one(`select * from registrar_devolucion('DEV-1', 1, 'CLIENTE_CERRADO')`)
+const parecia = await one(`select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0, p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`)
 await como(jefe)
 const cambiada = await one(
   `select * from resolver_devolucion($1, null, 'DESGUACE', 'Venía mojada del camión')`,
@@ -298,7 +302,7 @@ check(
 // ---------------------------------------------------------------------------------------
 
 await como(chequeador)
-const fantasma = await one(`select * from registrar_devolucion('DEV-1', 4, 'SOBRANTE_RUTA')`)
+const fantasma = await one(`select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 4, p_sueltas => 0, p_motivo => 'SOBRANTE_RUTA', p_vence => '2027-03-01')`)
 await db.query(`delete from stock where location_id = $1`, [jaula.id])
 
 await como(jefe)
@@ -338,6 +342,86 @@ check((await diasDesde('10 minutes')) === 0, 'y lo de esta madrugada, ninguno')
 check(
   (await todas(`select * from verify_ledger()`)).length === 0,
   'y el libro mayor cuadra después de todo esto',
+)
+
+// --- cajas y sueltas, como en el resto del sistema -------------------------------------
+
+// Lo que vuelve de ruta vuelve roto por la mitad, asi que las dos cuentan y por separado.
+const partida = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 2, p_sueltas => 7,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(Number(partida.cantidad) === 27, 'dos cajas de diez y siete sueltas son veintisiete')
+
+const soloSueltas = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 0, p_sueltas => 4,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(Number(soloSueltas.cantidad) === 4, 'y cuatro sueltas sin ninguna caja tambien entran')
+
+const mediaCaja = await falla(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 2.5, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(
+  mediaCaja?.includes('números enteros'),
+  'media caja no se teclea como 2.5: eso son sueltas, y asi lo dice',
+)
+
+const enNegativo = await falla(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => -3,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(enNegativo?.includes('negativas'), 'ni se descuenta nada metiendo un numero negativo')
+
+// --- el vencimiento no es opcional, el lote si ------------------------------------------
+
+const sinVence = await falla(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO')`,
+)
+check(
+  sinVence?.includes('vencimiento'),
+  'sin vencimiento no entra a la jaula: es lo que decide si eso se vuelve a vender',
+)
+
+const sinLote = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+)
+check(Number(sinLote.cantidad) === 10, 'y el lote sigue siendo opcional: no siempre se lee')
+
+// --- los dias que lleva en la jaula ----------------------------------------------------
+
+// Lo que vuelve de ruta se degrada esperando, asi que la vista dice cuando ya lleva
+// demasiado y el umbral vive en `site`, para que el jefe lo cambie sin tocar codigo.
+const { dias_en_jaula_avisa: umbral } = await one(`select dias_en_jaula_avisa from site limit 1`)
+check(Number(umbral) === 3, 'el aviso arranca a los tres dias')
+
+const recien = await todas(`select dias, lleva_mucho from en_la_jaula order by registrada_at`)
+check(
+  recien.every((f) => Number(f.dias) === 0 && f.lleva_mucho === false),
+  'lo de hoy no lleva nada esperando',
+)
+
+const { id: vieja } = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 1, p_sueltas => 0,
+     p_motivo => 'CLIENTE_CERRADO', p_vence => '2027-03-01')`,
+).then((r) => ({ id: r.devolucion_id }))
+await db.query(
+  `update devolucion set registrada_at = now() - interval '5 days' where id = $1`,
+  [vieja],
+)
+check(
+  (await one(`select dias, lleva_mucho from en_la_jaula where id = $1`, [vieja])).lleva_mucho ===
+    true,
+  'y la que lleva cinco dias con el umbral en tres lo canta',
+)
+
+await db.query(`update site set dias_en_jaula_avisa = 10`)
+check(
+  (await one(`select lleva_mucho from en_la_jaula where id = $1`, [vieja])).lleva_mucho === false,
+  'subiendo el umbral a diez deja de cantarlo, sin que nadie toque codigo',
 )
 
 await db.close()

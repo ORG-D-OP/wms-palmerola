@@ -2974,6 +2974,7 @@ export type Database = {
           close_after_idle_minutes: number
           code: string
           created_at: string
+          dias_en_jaula_avisa: number
           expiry_block_days: number
           expiry_warning_days: number
           forecast_zone: string
@@ -2993,6 +2994,7 @@ export type Database = {
           close_after_idle_minutes?: number
           code: string
           created_at?: string
+          dias_en_jaula_avisa?: number
           expiry_block_days?: number
           expiry_warning_days?: number
           forecast_zone?: string
@@ -3011,6 +3013,7 @@ export type Database = {
           close_after_idle_minutes?: number
           code?: string
           created_at?: string
+          dias_en_jaula_avisa?: number
           expiry_block_days?: number
           expiry_warning_days?: number
           forecast_zone?: string
@@ -4334,6 +4337,7 @@ export type Database = {
           expiry_date: string | null
           id: string | null
           jaula: string | null
+          lleva_mucho: boolean | null
           lot: string | null
           motivo: string | null
           motivo_code: string | null
@@ -7102,6 +7106,7 @@ export type Database = {
           p_lote?: string
           p_motivo: string
           p_nota?: string
+          p_sueltas: number
           p_vence?: string
         }
         Returns: {

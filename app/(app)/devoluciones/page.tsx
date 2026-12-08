@@ -31,7 +31,7 @@ export default async function DevolucionesPage() {
     supabase
       .from('en_la_jaula')
       .select(
-        'id, dias, sku, producto, qty_base, por_caja, lot, expiry_date, nota, motivo, destino, registrada_por',
+        'id, dias, sku, producto, qty_base, por_caja, lot, expiry_date, nota, motivo, destino, registrada_por, lleva_mucho',
       )
       .order('registrada_at'),
   ])
@@ -66,7 +66,18 @@ export default async function DevolucionesPage() {
     motivo: f.motivo ?? '',
     destino: f.destino ?? '',
     registradaPor: f.registrada_por,
+    llevaMucho: f.lleva_mucho ?? false,
   }))
+
+  /*
+    El aviso de los días va aquí, en la línea que ya cuenta las devoluciones, porque es la
+    única que se ve sin bajar la pantalla: lo que hace falta es que alguien se dé cuenta de
+    que hay algo envejeciendo, y para eso el número tiene que estar donde ya se mira. En cada
+    tarjeta no se añade nada nuevo: los días ya estaban ahí y lo que cambia es que las que
+    llevan mucho lo dicen fuerte, para que bajando la lista se vea cuáles son.
+  */
+  const viejas = filas.filter((f) => f.llevaMucho)
+  const masVieja = filas.reduce((max, f) => Math.max(max, f.dias), 0)
 
   return (
     <main className="flex w-full max-w-md flex-1 flex-col gap-6 p-4 pb-8 md:p-8">
@@ -87,10 +98,19 @@ export default async function DevolucionesPage() {
       />
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm text-azul/60">
-          {filas.length > 0
-            ? `En la jaula · ${plural(filas.length, 'devolución', 'devoluciones')}`
-            : 'En la jaula'}
+        <h2 className="flex flex-wrap items-baseline gap-x-2 text-sm text-azul/60">
+          <span>
+            {filas.length > 0
+              ? `En la jaula · ${plural(filas.length, 'devolución', 'devoluciones')}`
+              : 'En la jaula'}
+          </span>
+          {viejas.length > 0 ? (
+            <span className="font-medium text-azul">
+              {viejas.length === 1
+                ? `una lleva ${plural(masVieja, 'día', 'días')} esperando`
+                : `${viejas.length} llevan esperando, la más vieja ${plural(masVieja, 'día', 'días')}`}
+            </span>
+          ) : null}
         </h2>
         <LaJaula filas={filas} puedeResolver={puedeResolver} />
       </section>
