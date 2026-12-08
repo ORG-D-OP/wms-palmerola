@@ -6709,6 +6709,10 @@ export type Database = {
         }[]
       }
       marchamo_limpio: { Args: { p_codigo: string }; Returns: string }
+      marchamo_usado_en: {
+        Args: { p_codigo: string; p_salvo_doc?: string; p_salvo_order?: string }
+        Returns: string
+      }
       marchamos_del_camion: {
         Args: { p_order_id: string }
         Returns: {
