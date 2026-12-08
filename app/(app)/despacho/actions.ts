@@ -8,22 +8,32 @@ import { textoCajas } from '@/lib/cajas'
 import { plural } from '@/lib/plural'
 import type { Marchamo } from '@/components/marchamos'
 
-export type Linea = {
-  id: string
-  lineNo: number
+/**
+ * Un renglón de la hoja es un producto, no una parada del camión.
+ *
+ * El ZRDT trae una línea por parada, así que el mismo producto viene repetido: en el 3963698,
+ * Taco Barbacoa pedía 3 cajas, luego 2 y luego 1. El surtido ya le llega junto al auxiliar
+ * —una sola tarea de 6 cajas— y el escaneo del chequeo ya marca las tres de un golpe. Lo
+ * único que seguía partido era lo que el chequeador tiene delante, y con tres renglones le
+ * suben las 6 cajas de un viaje, mira el primero y da por buenas 3.
+ */
+export type Producto = {
   sku: string
   name: string
   porCaja: number
+  /** Las paradas que lo piden. Sólo para decir cuántas son: a la bodega no le dicen nada. */
+  lineNos: number[]
   /** Todo en unidades base: la pantalla las dice en cajas y sueltas. */
   pedido: number
   apartado: number
   surtido: number
+  /** Chequeado es con todas sus paradas chequeadas: media hoja no es un producto chequeado. */
   chequeada: boolean
-  /** Lo que el chequeador dijo que subió de verdad. Nulo mientras no la haya chequeado. */
+  /** Lo que el chequeador dijo que subió de verdad. Nulo mientras no lo haya chequeado. */
   arriba: number | null
   /**
-   * De dónde sale el producto de esta línea. Con eso el chequeador puede preguntar de dónde
-   * lo trajeron y comprobar si es cierto.
+   * De dónde sale el producto. Con eso el chequeador puede preguntar de dónde lo trajeron y
+   * comprobar si es cierto.
    */
   desde: string[]
 }
@@ -62,7 +72,7 @@ export type Camion = {
   pedido: number
   surtido: number
   pendientes: number
-  detalle: Linea[]
+  detalle: Producto[]
   /** Los marchamos con que se va a cerrar. Vacío en los camiones de antes del 07/12/2026. */
   marchamos: Marchamo[]
 }
@@ -237,7 +247,9 @@ export async function chequear(
   const recargado = await cargar(supabase, id)
   if (!recargado.ok) return recargado
 
-  const linea = recargado.camion.detalle.find((l) => l.lineNo === marcada?.linea)
+  const linea = recargado.camion.detalle.find((p) =>
+    p.lineNos.includes(Number(marcada?.linea)),
+  )
 
   // La cantidad la canta la base: un escaneo marca todas las lineas de ese producto —el ZRDT
   // trae una por parada del camion— y lo que subio es la suma, no lo de una linea suelta.
@@ -256,6 +268,9 @@ export async function chequear(
 /**
  * Corregir la cantidad que subió: el chequeador cuenta y la hoja decía otra cosa.
  *
+ * Se corrige el producto entero, que es lo que le suben de un viaje, y la base lo reparte
+ * entre las paradas: se llenan en orden y la última se queda corta.
+ *
  * Se manda en **unidades**, ya sumadas las cajas y las sueltas. Antes iba en cajas y la base
  * multiplicaba, y así una línea que bajó en sueltas no se podía corregir: 20 de una caja de 24
  * no son ni una caja ni ninguna, y los decimales que harían la cuenta no cuadran (5/24 por 24
@@ -264,7 +279,7 @@ export async function chequear(
  */
 export async function corregirCantidad(
   orderId: string,
-  lineaId: string,
+  sku: string,
   unidades: number,
 ): Promise<{ ok: true; camion: Camion } | Fail> {
   await requirePermission('despachos:administrar')
@@ -274,8 +289,9 @@ export async function corregirCantidad(
   }
 
   const supabase = await createSupabaseServerClient()
-  const { error } = await supabase.rpc('corregir_chequeo_en_unidades', {
-    p_order_line_id: lineaId,
+  const { error } = await supabase.rpc('corregir_chequeo_de_producto', {
+    p_order_id: orderId,
+    p_sku: sku,
     p_unidades: unidades,
   })
   if (error) return fallo(error)
@@ -414,29 +430,54 @@ async function cargar(supabase: Supabase, id: string): Promise<{ ok: true; camio
   if (errorMarchamos) return fallo(errorMarchamos)
   if (!resumen) return { ok: false, error: 'Ese camión ya no existe.' }
 
-  const detalle: Linea[] = (lineas ?? []).map((l) => ({
-    id: l.id,
-    lineNo: l.line_no,
-    sku: l.product?.sku ?? '',
-    name: l.product?.name ?? '',
-    porCaja:
-      Number(
-        (l.product?.packaging_level ?? []).find((n) => n.code === 'CASE')?.qty_base_units ?? 1,
-      ) || 1,
-    pedido: Number(l.qty_base),
-    apartado: (l.allocation ?? []).reduce((suma, a) => suma + Number(a.qty_base), 0),
-    surtido: (l.allocation ?? [])
+  /*
+    Las paradas se juntan por producto, en el orden en que aparecen. Todo lo que se suma va en
+    unidades base, así que sumar es legítimo; `por_caja` es del producto, no de la parada, y
+    por eso las tres dicen lo mismo. `arriba` se queda en nulo mientras falte chequear alguna:
+    un total a medias es peor que ninguno, porque parece la cuenta buena.
+  */
+  const porSku = new Map<string, Producto & { chequeadas: number }>()
+  for (const l of lineas ?? []) {
+    const sku = l.product?.sku ?? ''
+    const desde = (l.allocation ?? [])
+      .map((a) => a.task?.from_location?.code)
+      .filter((c): c is string => Boolean(c))
+    const ya = porSku.get(sku)
+    const fila = ya ?? {
+      sku,
+      name: l.product?.name ?? '',
+      porCaja:
+        Number(
+          (l.product?.packaging_level ?? []).find((n) => n.code === 'CASE')?.qty_base_units ?? 1,
+        ) || 1,
+      lineNos: [],
+      pedido: 0,
+      apartado: 0,
+      surtido: 0,
+      chequeada: false,
+      arriba: null,
+      desde: [],
+      chequeadas: 0,
+    }
+
+    fila.lineNos.push(l.line_no)
+    fila.pedido += Number(l.qty_base)
+    fila.apartado += (l.allocation ?? []).reduce((suma, a) => suma + Number(a.qty_base), 0)
+    fila.surtido += (l.allocation ?? [])
       .filter((a) => a.task?.status === 'DONE')
-      .reduce((suma, a) => suma + Number(a.qty_base), 0),
-    chequeada: l.checked_at !== null,
-    arriba: l.checked_qty_base === null ? null : Number(l.checked_qty_base),
-    desde: [
-      ...new Set(
-        (l.allocation ?? [])
-          .map((a) => a.task?.from_location?.code)
-          .filter((c): c is string => Boolean(c)),
-      ),
-    ],
+      .reduce((suma, a) => suma + Number(a.qty_base), 0)
+    if (l.checked_at !== null) fila.chequeadas += 1
+    if (l.checked_qty_base !== null) fila.arriba = (fila.arriba ?? 0) + Number(l.checked_qty_base)
+    fila.desde = [...new Set([...fila.desde, ...desde])]
+
+    if (!ya) porSku.set(sku, fila)
+  }
+
+  const detalle: Producto[] = [...porSku.values()].map(({ chequeadas, ...fila }) => ({
+    ...fila,
+    chequeada: chequeadas === fila.lineNos.length,
+    arriba: chequeadas === fila.lineNos.length ? fila.arriba : null,
+    desde: [...fila.desde].sort(),
   }))
 
   return {

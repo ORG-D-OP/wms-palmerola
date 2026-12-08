@@ -1050,6 +1050,65 @@ check(
 const repetidaJuntas = await one(`select * from verificar_linea($1, 'P-1')`, [camionJuntas])
 check(repetidaJuntas.ya_estaba === true, 'y el segundo escaneo avisa de que ya estaba')
 
+// --- corregir la cantidad del producto, no la de una parada --------------------------------
+
+/*
+  Al chequeador le suben las 144 unidades de un viaje y la hoja le ensena un solo renglon, asi
+  que corrige el total. Las paradas se llenan en orden y la ultima se queda corta: de 144 a 120,
+  las de 48 y 72 quedan enteras y la de 24 en cero.
+*/
+await one(`select corregir_chequeo_de_producto($1, 'P-1', 120::numeric)`, [camionJuntas])
+const repartoCorregido = (
+  await db.query(
+    `select line_no, checked_qty_base as subio from order_line
+     where order_id = $1 order by line_no`,
+    [camionJuntas],
+  )
+).rows.map((f) => Number(f.subio))
+check(
+  repartoCorregido.join(',') === '48,72,0',
+  `lo que falta se le quita a la ultima parada (${repartoCorregido.join(',')})`,
+)
+check(
+  repartoCorregido.reduce((a, b) => a + b, 0) === 120,
+  'y entre las paradas suman lo que el chequeador dijo',
+)
+
+// Partir una parada por el medio es normal: de 120 a 100, la de 72 se queda en 52.
+await one(`select corregir_chequeo_de_producto($1, 'P-1', 100::numeric)`, [camionJuntas])
+const partida = (
+  await db.query(
+    `select line_no, checked_qty_base as subio from order_line
+     where order_id = $1 order by line_no`,
+    [camionJuntas],
+  )
+).rows.map((f) => Number(f.subio))
+check(partida.join(',') === '48,52,0', `la parada de en medio se parte (${partida.join(',')})`)
+
+// Y volver a ponerlo todo las deja enteras otra vez: corregir no es un camino de una sola via.
+await one(`select corregir_chequeo_de_producto($1, 'P-1', 144::numeric)`, [camionJuntas])
+const enteras = (
+  await db.query(
+    `select checked_qty_base as subio from order_line where order_id = $1 order by line_no`,
+    [camionJuntas],
+  )
+).rows.map((f) => Number(f.subio))
+check(enteras.join(',') === '48,72,24', `y se puede devolver al total (${enteras.join(',')})`)
+
+const masDelProducto = await falla(
+  `select corregir_chequeo_de_producto($1, 'P-1', 145::numeric)`,
+  [camionJuntas],
+)
+check(
+  /no se puede cargar m/i.test(masDelProducto),
+  `no se puede cargar mas de lo que bajo al anden (${masDelProducto})`,
+)
+
+const mediaUnidad = await falla(`select corregir_chequeo_de_producto($1, 'P-1', 1.5::numeric)`, [
+  camionJuntas,
+])
+check(/entera/i.test(mediaUnidad), `ni media unidad (${mediaUnidad})`)
+
 // --- las dos cosas de las que vive el escaneo rapido (0152) --------------------------------
 
 // Sin este indice, releer la hoja recorre `allocation` entera una vez por linea: 2.5 s en un
