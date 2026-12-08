@@ -19,6 +19,7 @@ import {
   ponerMarchamo,
   quitarMarchamo,
   recargarDespacho,
+  volverARepartir,
   type Camion,
   type EnDespacho,
   type Linea,
@@ -254,6 +255,23 @@ export function DespachoForm({
    */
   const sinMarchamos = camion.marchamos.length === 0
 
+  /**
+   * Volver a intentar el reparto de lo que la bodega no tenía al abrir el camión.
+   *
+   * No se hace solo: reparte sobre lo que haya **ahora**, y hacerlo a espaldas de nadie cada
+   * vez que se repinta la hoja iría apartando pallets que otro camión puede estar esperando.
+   * Lo pide quien está en el andén y sabe que el producto ya llegó.
+   */
+  const repartirDeNuevo = () =>
+    empezar(async () => {
+      setAviso('')
+      const res = await volverARepartir(camion.id)
+      if (!res.ok) return setError(res.error)
+      setCamion(res.camion)
+      setError('')
+      setAviso(res.aviso)
+    })
+
   const marcar = (codigo: string) =>
     empezar(async () => {
       const res = await chequear(camion.id, codigo)
@@ -417,6 +435,22 @@ export function DespachoForm({
           {chequeadas} de {plural(camion.detalle.length, 'línea chequeada', 'líneas chequeadas')}
           {faltantes.length > 0 ? ` · ${faltantes.length} sin producto suficiente` : ''}
         </p>
+        {/*
+          Lo que faltó no se reparte solo. El reparto corre al abrir el camión y nunca más, así
+          que el producto que llega después —reabastecida la cara, reordenado un pallet— se
+          queda a la vista sin que nadie lo mande a traer, y el camión sale corto con producto
+          en bodega. Aquí y no en otro sitio: lo pide el que está en el andén.
+        */}
+        {!despachado && faltantes.length > 0 ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={repartirDeNuevo}
+            className={`${BOTON_SUAVE} self-start`}
+          >
+            {pending ? 'Repartiendo...' : 'Buscar otra vez lo que falta'}
+          </button>
+        ) : null}
         {/*
           Cómo va el camión, de un vistazo y desde lejos. Con doscientas líneas, contar
           palomitas no es una respuesta.
