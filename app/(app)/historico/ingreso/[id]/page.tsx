@@ -24,7 +24,7 @@ export default async function IngresoDelHistorico({
   const { id } = await params
   const supabase = await createSupabaseServerClient()
 
-  const [{ data: doc }, { data: pallets }] = await Promise.all([
+  const [{ data: doc }, { data: pallets }, { data: marchamos }] = await Promise.all([
     supabase
       .from('inbound_doc')
       .select(
@@ -33,6 +33,7 @@ export default async function IngresoDelHistorico({
       .eq('id', id)
       .maybeSingle(),
     supabase.rpc('detalle_de_ingreso', { p_doc_id: id }),
+    supabase.rpc('marchamos_del_ingreso', { p_doc_id: id }),
   ])
 
   if (!doc) notFound()
@@ -62,6 +63,27 @@ export default async function IngresoDelHistorico({
             .join(' · ')}
         </p>
       </div>
+
+      {/* Con qué marchamos llegó, y quién los leyó antes de romperlos. Los camiones de antes
+          del 08/12/2026 no tienen ninguno: no había dónde anotarlos. */}
+      {(marchamos ?? []).length > 0 ? (
+        <div className="flex flex-col gap-1 rounded-xl bg-azul-08 p-3 text-sm">
+          <span className="text-azul/60">
+            {plural((marchamos ?? []).length, 'Marchamo', 'Marchamos')}
+          </span>
+          {(marchamos ?? []).map((m) => (
+            <span key={m.codigo} className="tabular-nums">
+              {m.codigo}
+              {[m.puso, m.cuando].filter(Boolean).length > 0 ? (
+                <span className="text-azul/60">
+                  {' '}
+                  · {[m.puso, m.cuando].filter(Boolean).join(' · ')}
+                </span>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <dl className="grid grid-cols-3 gap-3 text-sm">
         {[

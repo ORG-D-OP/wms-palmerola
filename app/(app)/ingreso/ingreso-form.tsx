@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { ScanInput } from '@/components/ui/scan-input'
+import { Marchamos } from '@/components/marchamos'
 import { Aviso, Logro } from '@/components/ui/feedback'
 import { Icon } from '@/components/ui/icon'
 import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
@@ -13,6 +14,8 @@ import {
   camionesDelAnden,
   cerrarIngreso,
   corregirRecibo,
+  ponerMarchamoDeIngreso,
+  quitarMarchamoDeIngreso,
   recibirPallet,
   type Abierto,
   type Acta,
@@ -177,6 +180,7 @@ export function IngresoForm({
    * Despacho, que es donde se vio primero.
    */
   const [errorEscaneo, setErrorEscaneo] = useState<string | null>(null)
+  const [avisoMarchamo, setAvisoMarchamo] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
   /** Nada de lo que falló antes sobrevive a la acción siguiente. */
@@ -254,6 +258,30 @@ export function IngresoForm({
       // documento justo después de guardarla, y borrarla ahí la haría desaparecer sola.
       setCerrado(null)
       setActa(null)
+    })
+
+  /**
+   * El marchamo del camión que llega: se anota y se sigue descargando.
+   *
+   * El aviso va donde el del escaneo, pegado a la caja, porque es la misma clase de
+   * respuesta: «quedó anotado» o «ojo, ese número ya se usó».
+   */
+  const anotarMarchamo = (id: string, pedido: string) => (codigo: string) =>
+    startTransition(async () => {
+      limpiar()
+      const res = await ponerMarchamoDeIngreso(id, pedido, codigo)
+      if (!res.ok) return setErrorEscaneo(res.error)
+      setDoc(res.doc)
+      setAvisoMarchamo(res.aviso)
+    })
+
+  const sacarMarchamo = (id: string, pedido: string) => (codigo: string) =>
+    startTransition(async () => {
+      limpiar()
+      const res = await quitarMarchamoDeIngreso(id, pedido, codigo)
+      if (!res.ok) return setError(res.error)
+      setDoc(res.doc)
+      setAvisoMarchamo(null)
     })
 
   const abrirCiego = (datos: FormData) => {
@@ -604,6 +632,27 @@ export function IngresoForm({
           </>
         )}
       </div>
+
+      {/*
+        Los marchamos, desde el principio y no al final.
+
+        En despacho van al cerrar, porque los pone la bodega. Aquí ya vienen puestos: el
+        chequeador los lee **antes de romperlos** para abrir las puertas, así que si el bloque
+        apareciera al terminar de descargar ya no habría nada que leer.
+      */}
+      {deAnden && !cerrado ? (
+        <>
+          <Marchamos
+            marchamos={doc.marchamos}
+            editable
+            obligatorio={false}
+            pending={pending}
+            onPoner={anotarMarchamo(doc.id, doc.pedido)}
+            onQuitar={sacarMarchamo(doc.id, doc.pedido)}
+          />
+          {avisoMarchamo ? <Logro>{avisoMarchamo}</Logro> : null}
+        </>
+      ) : null}
 
       {ultimo ? (
         <div className="flex flex-col gap-3 rounded-2xl border border-borde p-4 text-center">

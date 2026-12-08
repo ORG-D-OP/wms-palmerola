@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { requirePermission } from '@/lib/auth/session'
+import type { Marchamo } from '@/components/marchamos'
 import { toErrorResponse } from '@/lib/errors'
 
 export type Linea = {
@@ -25,6 +26,8 @@ export type Linea = {
 export type Esperado = { sku: string; name: string; cases: number }
 
 export type Documento = {
+  /** Hace falta para los marchamos, que se anotan contra el documento y no contra el pedido. */
+  id: string
   pedido: string
   /** En true no hay lista de pallets contra la que recibir: se escanea producto por producto. */
   sinAviso: boolean
@@ -43,6 +46,8 @@ export type Documento = {
   esperado: Esperado[]
   /** Los productos del camión que todavía no dicen qué son: sin eso se guardan con la comida. */
   sinClase: Producto[]
+  /** Los marchamos con que llegó. Aquí no son obligatorios: el de entrada lo puso quien cargó. */
+  marchamos: Marchamo[]
 }
 
 type Fail = { ok: false; error: string }
@@ -149,10 +154,12 @@ export async function buscarIngreso(
   // Un producto sin clase se guarda como alimento por omisión. El que recibe es el único que
   // lo tiene delante, así que es el que lo dice.
   const { data: sinClase } = await supabase.rpc('productos_sin_clase', { p_doc_id: doc.id })
+  const { data: marchamos } = await supabase.rpc('marchamos_del_ingreso', { p_doc_id: doc.id })
 
   return {
     ok: true,
     doc: {
+      id: doc.id,
       pedido: doc.pedido,
       sinAviso: doc.sin_aviso ?? false,
       nota: doc.nota ?? doc.origin_plant ?? null,
@@ -164,6 +171,7 @@ export async function buscarIngreso(
       cajas: Number(doc.cajas ?? 0),
       cajasSap: doc.cajas_sap === null ? null : Number(doc.cajas_sap),
       anden: doc.anden,
+      marchamos: marchamos ?? [],
       sinClase: (sinClase ?? []).map((p) => ({
         id: p.product_id ?? '',
         sku: p.sku ?? '',
@@ -624,4 +632,58 @@ export async function recibirMixto(
       cases: Number(p.cases),
     })),
   }
+}
+
+/**
+ * Anotar el marchamo con que llegó el camión.
+ *
+ * Aquí no es obligatorio y el camión se cierra sin él: el marchamo de entrada lo puso quien
+ * cargó, y todavía no sabemos si todos los camiones traen. El aviso de «ese número ya se usó»
+ * mira los dos lados —entradas y salidas—, porque los plastiquitos son los mismos.
+ */
+export async function ponerMarchamoDeIngreso(
+  docId: string,
+  pedido: string,
+  codigo: string,
+): Promise<{ ok: true; doc: Documento; aviso: string } | Fail> {
+  await requirePermission('ingresos:administrar')
+
+  const texto = codigo.trim()
+  if (!texto) return { ok: false, error: 'Escribe o escanea el número del marchamo.' }
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc('poner_marchamo_de_ingreso', {
+    p_doc_id: docId,
+    p_codigo: texto,
+  })
+  if (error) return fallo(error)
+
+  const puesto = data?.[0]
+  const recargado = await buscarIngreso(pedido)
+  if (!recargado.ok) return recargado
+
+  return {
+    ...recargado,
+    aviso: puesto?.repetido
+      ? `Ojo: el marchamo ${texto} ya se usó en el camión ${puesto.en_el_camion}. Queda anotado, pero revísalo.`
+      : `Marchamo ${texto} anotado.`,
+  }
+}
+
+/** Quitar uno mal tecleado, mientras el camión no se haya cerrado. */
+export async function quitarMarchamoDeIngreso(
+  docId: string,
+  pedido: string,
+  codigo: string,
+): Promise<{ ok: true; doc: Documento } | Fail> {
+  await requirePermission('ingresos:administrar')
+
+  const supabase = await createSupabaseServerClient()
+  const { error } = await supabase.rpc('quitar_marchamo_de_ingreso', {
+    p_doc_id: docId,
+    p_codigo: codigo,
+  })
+  if (error) return fallo(error)
+
+  return buscarIngreso(pedido)
 }

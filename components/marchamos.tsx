@@ -3,16 +3,26 @@
 import { ScanInput } from '@/components/ui/scan-input'
 import { Icon } from '@/components/ui/icon'
 import { plural } from '@/lib/plural'
-import type { Marchamo } from './actions'
+/** Un marchamo puesto: el plastiquito con su número, quién lo puso y a qué hora. */
+export type Marchamo = { codigo: string; puso: string; cuando: string }
 
 const TOPE = 3
 
 /**
  * Los marchamos del camión: los plastiquitos con número que cierran las puertas.
  *
- * Van entre la hoja chequeada y el botón de cerrar, porque es ahí donde pasa: el chequeador
- * termina de chequear, pone los marchamos y entonces cierra. Puede llevar 1, 2 o 3 —una
- * puerta, dos puertas, o una lateral—, y sin ninguno el camión no sale.
+ * El mismo bloque en las dos pantallas, porque es el mismo plastiquito, pero no la misma
+ * regla. **En despacho lo pone la bodega y sin él el camión no sale**: va entre la hoja
+ * chequeada y el botón de cerrar, que es donde pasa. **En ingreso ya viene puesto** —lo puso
+ * quien cargó— y lo único que la bodega hace es leerlo antes de romperlo, así que ahí está
+ * desde el principio y el camión se cierra con o sin él. Eso lo dice `obligatorio`.
+ *
+ * Puede llevar 1, 2 o 3: una puerta, dos puertas, o una lateral.
+ *
+ * Hay dos formatos y los dos salen en ingreso y en despacho: la tira blanca «CD COMAYAGUA»,
+ * seis dígitos y sin código de barras, que se teclea; y el perno verde «Dinant CD CMY», con
+ * código de barras y ceros delante (000441), que se escanea. Por eso la caja no valida
+ * formato y el número se guarda tal como viene.
  *
  * **La caja es la misma de siempre**, así que entra con el lector en los que traen código de
  * barras y escrito a mano en los que no, sin que nadie elija nada. Y no se le pone formato: no
@@ -24,6 +34,7 @@ const TOPE = 3
 export function Marchamos({
   marchamos,
   editable,
+  obligatorio,
   pending,
   onPoner,
   onQuitar,
@@ -31,6 +42,8 @@ export function Marchamos({
   marchamos: Marchamo[]
   /** El camión está abierto y esta persona es la que chequea su andén. */
   editable: boolean
+  /** Si sin marchamo el camión no se cierra. Cierto en despacho, falso en ingreso. */
+  obligatorio: boolean
   pending: boolean
   onPoner: (codigo: string) => void
   onQuitar: (codigo: string) => void
@@ -56,9 +69,11 @@ export function Marchamos({
 
       {marchamos.length === 0 ? (
         <p className="text-sm text-azul/60">
-          {editable
-            ? 'El camión no se cierra sin marchamos. Anótalos antes de cerrar las puertas.'
-            : 'Sin marchamos todavía.'}
+          {!editable
+            ? 'Sin marchamos todavía.'
+            : obligatorio
+              ? 'El camión no se cierra sin marchamos. Anótalos antes de cerrar las puertas.'
+              : 'Si el camión trae marchamos, anótalos antes de romperlos. Si no trae, no pasa nada.'}
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-borde">

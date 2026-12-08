@@ -6568,6 +6568,14 @@ export type Database = {
           puso: string
         }[]
       }
+      marchamos_del_ingreso: {
+        Args: { p_doc_id: string }
+        Returns: {
+          codigo: string
+          cuando: string
+          puso: string
+        }[]
+      }
       medianoche_de_su_dia: { Args: { p_momento: string }; Returns: string }
       nivel_a_mano: { Args: Record<PropertyKey, never>; Returns: number }
       nivel_minimo_de: { Args: { p_profile_id: string }; Returns: number }
@@ -6623,6 +6631,13 @@ export type Database = {
       }
       poner_marchamo: {
         Args: { p_codigo: string; p_order_id: string }
+        Returns: {
+          en_el_camion: string
+          repetido: boolean
+        }[]
+      }
+      poner_marchamo_de_ingreso: {
+        Args: { p_codigo: string; p_doc_id: string }
         Returns: {
           en_el_camion: string
           repetido: boolean
@@ -6762,6 +6777,10 @@ export type Database = {
       quitar_correo: { Args: { p_email: string }; Returns: string }
       quitar_marchamo: {
         Args: { p_codigo: string; p_order_id: string }
+        Returns: undefined
+      }
+      quitar_marchamo_de_ingreso: {
+        Args: { p_codigo: string; p_doc_id: string }
         Returns: undefined
       }
       reactivar_persona: {
