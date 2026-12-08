@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import { ScanInput } from '@/components/ui/scan-input'
 import { Marchamos } from '@/components/marchamos'
@@ -183,6 +184,7 @@ export function IngresoForm({
   const [errorEscaneo, setErrorEscaneo] = useState<string | null>(null)
   const [avisoMarchamo, setAvisoMarchamo] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const router = useRouter()
 
   /** Nada de lo que falló antes sobrevive a la acción siguiente. */
   const limpiar = () => {
@@ -246,6 +248,10 @@ export function IngresoForm({
       const res = await cambiarAnden(dock.code)
       if (!res.ok) return setError(res.error)
       setMovido({ anden: dock.code, liberadas: res.liberadas })
+      // La pastilla del andén vive en el armazón, encima de esta pantalla, y el armazón no se
+      // vuelve a pintar solo al navegar entre pantallas: se quedaba con el andén de antes
+      // hasta recargar a mano. Es el mismo repintado que usa TareasEnVivo.
+      router.refresh()
     })
   }
 
