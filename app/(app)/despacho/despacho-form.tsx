@@ -21,7 +21,7 @@ import {
   type EnDespacho,
   type Linea,
 } from './actions'
-import { Marchamos } from './marchamos'
+import { Marchamos } from '@/components/marchamos'
 import { CamionesDelAnden } from './camiones-del-anden'
 import { cambiarAnden } from '../turno/actions'
 import { plural } from '@/lib/plural'
@@ -473,6 +473,7 @@ export function DespachoForm({
         <Marchamos
           marchamos={camion.marchamos}
           editable={!despachado && deAnden && enElAnden}
+          obligatorio
           pending={pending}
           onPoner={anotarMarchamo}
           onQuitar={sacarMarchamo}
