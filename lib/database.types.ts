@@ -401,6 +401,8 @@ export type Database = {
       despacho_marchamo: {
         Row: {
           codigo: string
+          corregido_at: string | null
+          corregido_by: string | null
           id: string
           orden: number
           order_id: string
@@ -410,6 +412,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           codigo: string
+          corregido_at?: string | null
+          corregido_by?: string | null
           id?: string
           orden?: never
           order_id: string
@@ -418,6 +422,8 @@ export type Database = {
         }
         Update: {
           codigo?: string
+          corregido_at?: string | null
+          corregido_by?: string | null
           id?: string
           orden?: never
           order_id?: string
@@ -425,6 +431,20 @@ export type Database = {
           puesto_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "despacho_marchamo_corregido_by_fkey"
+            columns: ["corregido_by"]
+            isOneToOne: false
+            referencedRelation: "disponibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "despacho_marchamo_corregido_by_fkey"
+            columns: ["corregido_by"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "despacho_marchamo_order_id_fkey"
             columns: ["order_id"]
@@ -1054,6 +1074,8 @@ export type Database = {
       ingreso_marchamo: {
         Row: {
           codigo: string
+          corregido_at: string | null
+          corregido_by: string | null
           doc_id: string
           id: string
           orden: number
@@ -1063,6 +1085,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           codigo: string
+          corregido_at?: string | null
+          corregido_by?: string | null
           doc_id: string
           id?: string
           orden?: never
@@ -1071,6 +1095,8 @@ export type Database = {
         }
         Update: {
           codigo?: string
+          corregido_at?: string | null
+          corregido_by?: string | null
           doc_id?: string
           id?: string
           orden?: never
@@ -1078,6 +1104,20 @@ export type Database = {
           puesto_by?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "ingreso_marchamo_corregido_by_fkey"
+            columns: ["corregido_by"]
+            isOneToOne: false
+            referencedRelation: "disponibles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ingreso_marchamo_corregido_by_fkey"
+            columns: ["corregido_by"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "ingreso_marchamo_doc_id_fkey"
             columns: ["doc_id"]
@@ -6646,10 +6686,7 @@ export type Database = {
           sku: string
         }[]
       }
-      marchamo_limpio: {
-        Args: { p_codigo: string }
-        Returns: string
-      }
+      marchamo_limpio: { Args: { p_codigo: string }; Returns: string }
       marchamos_del_camion: {
         Args: { p_order_id: string }
         Returns: {
