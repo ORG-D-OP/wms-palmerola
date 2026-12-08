@@ -67,8 +67,12 @@ const LARGO_DUN = 14
  * navegador y una expresion regular no cruza esa frontera.
  */
 export const FORMATOS_DE_CAMPO = {
-  /** El Pedido del comprobante de carga: ocho digitos, como 60213772. */
-  pedido: { patron: /^\d{8}$/, nombre: 'un pedido de ocho dígitos' },
+  /**
+   * Cualquiera de los numeros con los que viaja un camion de ingreso: el pedido de ocho
+   * digitos, como 60213772, pero tambien la entrega o el documento de nueve o diez, como
+   * 700160832. Hay papeles que no traen el pedido, y ese numero es lo unico impreso.
+   */
+  pedido: { patron: /^\d{8,10}$/, nombre: 'un pedido o un documento del camión' },
   /** El transporte del tabulado: siete digitos, como 3916464. */
   transporte: { patron: /^\d{6,8}$/, nombre: 'un número de transporte' },
 } as const
