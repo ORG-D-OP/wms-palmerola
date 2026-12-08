@@ -21,6 +21,8 @@ export type Resuelta = {
   destino: string
   /** A dónde fue, o «fuera del inventario» cuando se desguazó. */
   a: string
+  /** Lo que sigue en la jaula de esa misma devolución: cero cuando se fue entera. */
+  queda: number
 }
 
 type Fail = { ok: false; error: string }
@@ -185,14 +187,27 @@ const Destino = z
     'Ese no es un destino de la lista.',
   )
 
-const Evaluacion = z.object({
-  id: z.string().uuid('Esa devolución ya no está en la jaula.'),
-  posicion: Codigo.optional(),
-  destino: Destino.optional(),
-  nota: Nota,
-})
+const Evaluacion = z
+  .object({
+    id: z.string().uuid('Esa devolución ya no está en la jaula.'),
+    posicion: Codigo.optional(),
+    destino: Destino.optional(),
+    nota: Nota,
+    /** Cuánto de esa devolución va a ese destino. Sin decir nada, va todo lo que queda. */
+    cajas: Cajas,
+    sueltas: Sueltas,
+  })
+  .refine((v) => v.cajas + v.sueltas > 0, {
+    message: 'Di cuánto de esa devolución va a ese destino.',
+    path: ['cajas'],
+  })
 
-/** Sacarla de la jaula: a picking, al almacén, a calidad o al desguace. */
+/**
+ * Sacarla de la jaula: a picking, al almacén, a calidad o al desguace.
+ *
+ * Puede ir entera o a pedazos, porque de diez cajas que vuelven tres se desguazan y siete se
+ * recuperan. Lo que no se saca se queda en la jaula y vuelve a salir en la lista.
+ */
 export async function resolver(
   datos: z.input<typeof Evaluacion>,
 ): Promise<{ ok: true; resuelta: Resuelta } | Fail> {
@@ -210,6 +225,8 @@ export async function resolver(
       p_posicion: parsed.data.posicion || undefined,
       p_cambiar_a: parsed.data.destino || undefined,
       p_nota: parsed.data.nota || undefined,
+      p_cajas: parsed.data.cajas,
+      p_sueltas: parsed.data.sueltas,
     })
     .single()
 
@@ -226,6 +243,7 @@ export async function resolver(
       cantidad: Number(data.cantidad ?? 0),
       destino: data.destino ?? '',
       a: data.a ?? '',
+      queda: Number(data.queda ?? 0),
     },
   }
 }

@@ -4345,9 +4345,11 @@ export type Database = {
           por_caja: number | null
           producto: string | null
           qty_base: number | null
+          queda: number | null
           registrada_at: string | null
           registrada_por: string | null
           sku: string | null
+          ya_salio: number | null
         }
         ComputedFields: never
         Relationships: []
@@ -7134,16 +7136,19 @@ export type Database = {
       reserva_de_hueco: { Args: Record<PropertyKey, never>; Returns: string }
       resolver_devolucion: {
         Args: {
+          p_cajas?: number
           p_cambiar_a?: string
           p_id: string
           p_nota?: string
           p_posicion?: string
+          p_sueltas?: number
         }
         Returns: {
           a: string
           cantidad: number
           destino: string
           nombre: string
+          queda: number
           sku: string
         }[]
       }

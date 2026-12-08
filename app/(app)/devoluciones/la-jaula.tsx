@@ -7,7 +7,7 @@ import { BOTON, BOTON_SUAVE, CAMPO, ETIQUETA } from '@/components/ui/campos'
 import { plural } from '@/lib/plural'
 import { resolver, type Resuelta } from './actions'
 import { fecha } from '@/lib/fechas'
-import { textoCajas } from '@/lib/cajas'
+import { desglose, textoCajas } from '@/lib/cajas'
 
 export type EnLaJaula = {
   id: string
@@ -24,6 +24,10 @@ export type EnLaJaula = {
   registradaPor: string | null
   /** Si ya lleva más días en la jaula de los que dice `site.dias_en_jaula_avisa`. */
   llevaMucho: boolean
+  /** Lo que sigue en la jaula: menos que `cantidad` cuando ya se sacó un pedazo. */
+  queda: number
+  /** Lo que ya salió a pedazos. Cero en la mayoría. */
+  yaSalio: number
 }
 
 const DESTINOS = [
@@ -46,7 +50,7 @@ const PIDE_POSICION = (destino: string) => destino === 'PICKING' || destino === 
 export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeResolver: boolean }) {
   const [abierta, setAbierta] = useState<string | null>(null)
   const [destino, setDestino] = useState<string>('')
-  const [hecho, setHecho] = useState<Resuelta | null>(null)
+  const [hecho, setHecho] = useState<{ resuelta: Resuelta; porCaja: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, empezar] = useTransition()
 
@@ -57,12 +61,18 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
     setDestino(fila.destino)
   }
 
-  const mandar = (id: string, posicion?: string, nota?: string) => {
+  const mandar = (
+    id: string,
+    cantidad: { cajas: number; sueltas: number },
+    porCaja: number,
+    posicion?: string,
+    nota?: string,
+  ) => {
     setError(null)
     empezar(async () => {
-      const res = await resolver({ id, posicion, destino, nota })
+      const res = await resolver({ id, posicion, destino, nota, ...cantidad })
       if (!res.ok) return setError(res.error)
-      setHecho(res.resuelta)
+      setHecho({ resuelta: res.resuelta, porCaja })
       setAbierta(null)
     })
   }
@@ -73,14 +83,14 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
         <p className="text-sm text-azul/60">
           La jaula está vacía: no hay nada esperando que lo miren.
         </p>
-        {hecho ? <Hizo resuelta={hecho} /> : null}
+        {hecho ? <Hizo resuelta={hecho.resuelta} porCaja={hecho.porCaja} /> : null}
       </div>
     )
   }
 
   return (
     <div className="flex flex-col gap-3">
-      {hecho ? <Hizo resuelta={hecho} /> : null}
+      {hecho ? <Hizo resuelta={hecho.resuelta} porCaja={hecho.porCaja} /> : null}
       {error && abierta === null ? <Aviso>{error}</Aviso> : null}
 
       <ul className="flex flex-col gap-3">
@@ -105,7 +115,8 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
             </span>
 
             <span className="text-sm text-azul/70">
-              {textoCajas(f.cantidad, f.porCaja)}
+              {textoCajas(f.queda, f.porCaja)}
+              {f.yaSalio > 0 ? ` · de ${textoCajas(f.cantidad, f.porCaja)} que volvieron` : ''}
               {f.lote ? ` · Lote ${f.lote}` : ''}
               {f.vence ? ` · Vence ${fecha(f.vence)}` : ''}
             </span>
@@ -144,11 +155,15 @@ export function LaJaula({ filas, puedeResolver }: { filas: EnLaJaula[]; puedeRes
   )
 }
 
-function Hizo({ resuelta }: { resuelta: Resuelta }) {
+function Hizo({ resuelta, porCaja }: { resuelta: Resuelta; porCaja: number }) {
   return (
     <Logro>
-      {resuelta.sku} {resuelta.nombre} · {plural(resuelta.cantidad, 'unidad', 'unidades')}{' '}
+      {resuelta.sku} {resuelta.nombre} · {textoCajas(resuelta.cantidad, porCaja)}{' '}
       {resuelta.destino === 'DESGUACE' ? resuelta.a : `a ${resuelta.a}`}.
+      {/* Lo que sobró sigue ahí, y el que acaba de mandar la mitad tiene que saberlo. */}
+      {resuelta.queda > 0
+        ? ` Quedan ${textoCajas(resuelta.queda, porCaja)} en la jaula.`
+        : ''}
     </Logro>
   )
 }
@@ -167,10 +182,33 @@ function Evaluar({
   cambiar: (destino: string) => void
   error: string | null
   pending: boolean
-  mandar: (id: string, posicion?: string, nota?: string) => void
+  mandar: (
+    id: string,
+    cantidad: { cajas: number; sueltas: number },
+    porCaja: number,
+    posicion?: string,
+    nota?: string,
+  ) => void
   cerrar: () => void
 }) {
   const [nota, setNota] = useState('')
+
+  /*
+    Cuánto va, con lo que queda ya puesto.
+
+    Así quien no tiene nada que partir no teclea nada: abre, mira el destino y manda. Y quien
+    sí —tres cajas golpeadas de las diez que volvieron— le baja el número y el resto se queda
+    en la jaula, en su propio renglón, esperando su destino.
+  */
+  const todo = desglose(fila.queda, fila.porCaja)
+  const [cajas, setCajas] = useState(String(todo.cajas))
+  const [sueltas, setSueltas] = useState(String(todo.sueltas))
+
+  const enteras = Math.max(0, Math.trunc(Number(cajas) || 0))
+  const bolsas = Math.max(0, Math.trunc(Number(sueltas) || 0))
+  const van = enteras * fila.porCaja + bolsas
+  const cantidad = { cajas: enteras, sueltas: bolsas }
+  const sobra = fila.queda - van
 
   return (
     <div className="flex flex-col gap-3 border-t border-borde pt-3">
@@ -184,6 +222,40 @@ function Evaluar({
           ))}
         </select>
       </label>
+
+      <div className="flex gap-3">
+        <label className="flex flex-1 flex-col gap-1">
+          <span className={ETIQUETA}>Cajas</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            step="1"
+            min="0"
+            value={cajas}
+            onChange={(e) => setCajas(e.target.value)}
+            className={CAMPO}
+          />
+        </label>
+        <label className="flex flex-1 flex-col gap-1">
+          <span className={ETIQUETA}>Sueltas</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            step="1"
+            min="0"
+            value={sueltas}
+            onChange={(e) => setSueltas(e.target.value)}
+            className={CAMPO}
+          />
+        </label>
+      </div>
+      <p className="-mt-1 text-sm text-azul/60">
+        {van > fila.queda
+          ? `En la jaula sólo quedan ${textoCajas(fila.queda, fila.porCaja)}.`
+          : sobra > 0
+            ? `Se quedan ${textoCajas(sobra, fila.porCaja)} en la jaula, para decidir aparte.`
+            : 'Va todo lo que queda.'}
+      </p>
 
       {destino === 'CALIDAD' ? (
         <label className="flex flex-col gap-1">
@@ -203,8 +275,8 @@ function Evaluar({
         <>
           <ScanInput
             label="Escanea dónde lo dejaste"
-            disabled={pending}
-            onScan={(posicion) => mandar(fila.id, posicion, nota || undefined)}
+            disabled={pending || van <= 0 || van > fila.queda}
+            onScan={(posicion) => mandar(fila.id, cantidad, fila.porCaja, posicion, nota || undefined)}
           />
           <p className="text-sm text-azul/60">
             Se apunta donde quedó: escanea la posición después de dejarlo ahí.
@@ -213,8 +285,8 @@ function Evaluar({
       ) : (
         <button
           type="button"
-          disabled={pending}
-          onClick={() => mandar(fila.id, undefined, nota || undefined)}
+          disabled={pending || van <= 0 || van > fila.queda}
+          onClick={() => mandar(fila.id, cantidad, fila.porCaja, undefined, nota || undefined)}
           className={BOTON}
         >
           {pending ? 'Mandando…' : destino === 'DESGUACE' ? 'Sacarla del inventario' : 'Mandarla'}

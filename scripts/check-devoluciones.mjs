@@ -424,4 +424,110 @@ check(
   'subiendo el umbral a diez deja de cantarlo, sin que nadie toque codigo',
 )
 
+// --- la devolucion se parte ------------------------------------------------------------
+
+// El caso normal de lo que vuelve de ruta: de las diez cajas, tres venian golpeadas y se van
+// al desguace, y siete estan buenas y vuelven a surtirse.
+await como(chequeador)
+// Con el lote de la cara de picking que ya se preparo arriba: la guarda del carril rebota el
+// mismo producto con otro lote, y eso ya lo fija su propia prueba.
+const diez = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 10, p_sueltas => 0,
+     p_motivo => 'SOBRANTE_RUTA', p_lote => 'L-RUTA', p_vence => '2027-03-01')`,
+)
+check(Number(diez.cantidad) === 100, 'diez cajas de diez son cien unidades')
+
+await como(jefe)
+const golpeadas = await one(
+  `select * from resolver_devolucion($1, null, 'DESGUACE', 'tres cajas golpeadas', 3, 0)`,
+  [diez.devolucion_id],
+)
+check(Number(golpeadas.cantidad) === 30, 'se van treinta unidades al desguace')
+check(Number(golpeadas.queda) === 70, 'y quedan setenta en la jaula')
+
+const sigue = await one(`select queda, ya_salio, qty_base from en_la_jaula where id = $1`, [
+  diez.devolucion_id,
+])
+check(
+  Number(sigue.queda) === 70 && Number(sigue.qty_base) === 100,
+  'la jaula ensena lo que queda, y lo que volvio sigue dicho aparte',
+)
+check(
+  (await one(`select resuelta_at from devolucion where id = $1`, [diez.devolucion_id]))
+    .resuelta_at === null,
+  'y la devolucion no se cierra al primer pedazo',
+)
+
+const noCabe = await falla(
+  `select * from resolver_devolucion($1, $2, 'PICKING', null, 9, 0)`,
+  [diez.devolucion_id, caraDePicking.code],
+)
+check(noCabe?.includes('quedan'), 'no se puede sacar mas de lo que queda, y dice cuanto queda')
+
+const buenas = await one(
+  `select * from resolver_devolucion($1, $2, 'PICKING', null, 7, 0)`,
+  [diez.devolucion_id, caraDePicking.code],
+)
+check(Number(buenas.cantidad) === 70 && Number(buenas.queda) === 0, 'y las siete buenas se van')
+
+const cerrada2 = await one(
+  `select resuelta_at, destino_final from devolucion where id = $1`,
+  [diez.devolucion_id],
+)
+check(cerrada2.resuelta_at !== null, 'ahi si se cierra la devolucion: ya no queda nada')
+check(
+  cerrada2.destino_final === 'VARIOS',
+  'y su destino es «varios», porque los pedazos no fueron al mismo sitio',
+)
+
+check(
+  (await one(`select count(*)::int as n from en_la_jaula where id = $1`, [diez.devolucion_id]))
+    .n === 0,
+  'y sale de la lista de la jaula',
+)
+
+const pedazos = await todas(
+  `select s.qty_base, s.destino, l.code as donde
+   from devolucion_salida s left join location l on l.id = s.location_id
+   where s.devolucion_id = $1 order by s.salio_at`,
+  [diez.devolucion_id],
+)
+check(pedazos.length === 2, 'quedan los dos pedazos anotados, uno por cada salida')
+check(
+  Number(pedazos[0].qty_base) === 30 &&
+    pedazos[0].destino === 'DESGUACE' &&
+    pedazos[0].donde === null,
+  'el del desguace no deja posicion: no queda en ninguna parte',
+)
+check(
+  Number(pedazos[1].qty_base) === 70 &&
+    pedazos[1].destino === 'PICKING' &&
+    pedazos[1].donde === caraDePicking.code,
+  'y el de picking dice donde se dejo',
+)
+
+const yaNoQueda = await falla(
+  `select * from resolver_devolucion($1, null, 'DESGUACE', null, 1, 0)`,
+  [diez.devolucion_id],
+)
+check(yaNoQueda?.includes('ya se resolvió'), 'y no se le puede sacar nada mas')
+
+// Y la que va entera sigue yendo entera sin teclear cantidad, que es lo de siempre.
+await como(chequeador)
+const entera = await one(
+  `select * from registrar_devolucion(p_codigo => 'DEV-1', p_cajas => 2, p_sueltas => 0,
+     p_motivo => 'VENCIDO_RUTA', p_vence => '2027-03-01')`,
+)
+await como(jefe)
+const sinDecirCuanto = await one(`select * from resolver_devolucion($1)`, [entera.devolucion_id])
+check(
+  Number(sinDecirCuanto.cantidad) === 20 && Number(sinDecirCuanto.queda) === 0,
+  'sin decir cuanto va todo lo que queda: el que no parte nada no teclea nada',
+)
+check(
+  (await one(`select destino_final from devolucion where id = $1`, [entera.devolucion_id]))
+    .destino_final === 'DESGUACE',
+  'y su destino es uno solo, no «varios»',
+)
+
 await db.close()
