@@ -138,7 +138,7 @@ check(
 // --- 3. los marchamos tambien, que es lo que le falta para cerrarse ---------------------
 
 await como(ana)
-await one(`select * from poner_marchamo($1, '4418293')`, [enSiete])
+await one(`select * from poner_marchamo($1, '441829')`, [enSiete])
 check(
   (await todas(`select * from camiones_en_despacho('AND-07')`))[0].marchamos === 1,
   'la lista dice cuantos marchamos lleva puestos',

@@ -57,13 +57,18 @@ check(
   'y la hora del reloj de la bodega',
 )
 
-// Los ceros importan: 000441 y 441 son dos plastiquitos distintos.
-const sinCeros = await one(`select * from poner_marchamo_de_ingreso($1, '441')`, [doc])
-check(sinCeros.repetido === false, '441 no es el mismo marchamo que 000441')
+// Tecleando 441 con 000441 en la mano se anota el mismo plastiquito: se rellena con ceros,
+// que es como viene impreso, y entonces el repetido salta.
+const sinCeros = await falla(`select * from poner_marchamo_de_ingreso($1, '441')`, [doc])
+check(
+  sinCeros?.includes('ya está anotado'),
+  'tecleando 441 se rellena a 000441, asi que es el mismo que ya estaba',
+)
 
 // --- hasta tres, igual que en despacho ---------------------------------------------------
 
-const cuarto = await falla(`select * from poner_marchamo_de_ingreso($1, '105908')`, [doc])
+await one(`select * from poner_marchamo_de_ingreso($1, '105908')`, [doc])
+const cuarto = await falla(`select * from poner_marchamo_de_ingreso($1, '105909')`, [doc])
 check(cuarto?.includes('hasta 3 marchamos'), 'y no pasa de tres')
 
 const repetido = await falla(`select * from poner_marchamo_de_ingreso($1, '105907')`, [doc])
@@ -83,7 +88,7 @@ check(
 // --- y una vez cerrado, no se tocan -----------------------------------------------------
 
 await db.query(`update inbound_doc set status = 'CLOSED' where id = $1`, [doc])
-const tarde = await falla(`select * from poner_marchamo_de_ingreso($1, '105909')`, [doc])
+const tarde = await falla(`select * from poner_marchamo_de_ingreso($1, '105910')`, [doc])
 check(tarde?.includes('ya se cerró'), 'al camion cerrado no se le añaden marchamos')
 const noQuita = await falla(`select quitar_marchamo_de_ingreso($1, '105907')`, [doc])
 check(noQuita?.includes('ya se cerró'), 'ni se le quitan')
@@ -125,7 +130,7 @@ check(
 // --- permisos ---------------------------------------------------------------------------
 
 await como(operario)
-const sinPermiso = await falla(`select * from poner_marchamo_de_ingreso($1, 'X-1')`, [otro])
+const sinPermiso = await falla(`select * from poner_marchamo_de_ingreso($1, '000011')`, [otro])
 check(sinPermiso?.includes('chequeador'), 'el marchamo lo anota el chequeador, no el auxiliar')
 
 check(
@@ -136,5 +141,19 @@ check(
   ).puede === false,
   'y por la API no se puede reescribir un marchamo anotado',
 )
+
+// --- seis digitos, ni mas ni menos -----------------------------------------------------
+
+await como(ana)
+
+// Los dos formatos de Dinant llevan seis numeros: la tira blanca imprime 105907 y el perno
+// verde 000441. Antes entraba cualquier cosa de hasta 40 caracteres, asi que un escaneo que
+// se iba al campo de al lado quedaba guardado como si fuera un marchamo.
+const conLetras = await falla(`select * from poner_marchamo_de_ingreso($1, 'AB1234')`, [doc])
+check(conLetras?.includes('sin letras'), 'un marchamo con letras no entra')
+const largo = await falla(`select * from poner_marchamo_de_ingreso($1, '1234567')`, [doc])
+check(largo?.includes('6 dígitos'), 'ni uno de siete digitos, y dice cuantos trae')
+const conGuion = await falla(`select * from poner_marchamo_de_ingreso($1, '105-907')`, [doc])
+check(conGuion?.includes('sin letras'), 'ni con guiones')
 
 await db.close()

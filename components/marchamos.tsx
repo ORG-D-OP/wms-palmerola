@@ -20,13 +20,14 @@ const TOPE = 3
  * Puede llevar 1, 2 o 3: una puerta, dos puertas, o una lateral.
  *
  * Hay dos formatos y los dos salen en ingreso y en despacho: la tira blanca «CD COMAYAGUA»,
- * seis dígitos y sin código de barras, que se teclea; y el perno verde «Dinant CD CMY», con
- * código de barras y ceros delante (000441), que se escanea. Por eso la caja no valida
- * formato y el número se guarda tal como viene.
+ * que se teclea, y el perno verde «Dinant CD CMY», que se escanea. **Los dos llevan seis
+ * números**, el verde con ceros delante (000441), así que eso es lo que se exige: seis
+ * dígitos, nada más. Teclear 441 anota 000441, que es el mismo plastiquito.
  *
  * **La caja es la misma de siempre**, así que entra con el lector en los que traen código de
- * barras y escrito a mano en los que no, sin que nadie elija nada. Y no se le pone formato: no
- * lo tenemos, y los plastiquitos de distintas compras no se parecen entre sí.
+ * barras y escrito a mano en los que no, sin que nadie elija nada. Lo único que cambia es que
+ * ahora sube el teclado numérico y no deja teclear una séptima cifra: antes entraba cualquier
+ * cosa de hasta 40 caracteres, y un escaneo que se iba a este campo quedaba de marchamo.
  *
  * El número se puede quitar mientras el camión no haya salido, porque un dígito mal tecleado se
  * arregla; en cuanto sale, queda congelado y ya no lo toca nadie.
@@ -63,6 +64,7 @@ export function Marchamos({
         <ScanInput
           label="Escanea o escribe el número del marchamo"
           disabled={pending}
+          digitos={6}
           onScan={onPoner}
         />
       ) : null}

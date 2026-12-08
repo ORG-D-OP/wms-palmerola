@@ -116,7 +116,7 @@ check(
 // --- 2. con marchamo sale ----------------------------------------------------------------
 
 await como(chequeador)
-const puesto = await one(`select * from poner_marchamo($1, '4418293')`, [camion])
+const puesto = await one(`select * from poner_marchamo($1, '441829')`, [camion])
 check(puesto.repetido === false, 'un marchamo nuevo no esta repetido en ningun otro camion')
 check(puesto.en_el_camion === '', 'y no hay otro camion que nombrar')
 
@@ -142,7 +142,7 @@ await one(
 await one(`select release_order($1)`, [aMedias.id])
 
 await como(chequeador)
-const enCorto = await one(`select * from poner_marchamo($1, '4418294')`, [aMedias.id])
+const enCorto = await one(`select * from poner_marchamo($1, '441830')`, [aMedias.id])
 check(
   enCorto.repetido === false,
   'al camion sin chequear y sin surtir tambien se le puede poner el marchamo',
@@ -161,17 +161,17 @@ check(
 
 const tresCamion = await camionListo('T-102')
 await como(chequeador)
-await one(`select * from poner_marchamo($1, 'A-1')`, [tresCamion])
-await one(`select * from poner_marchamo($1, 'A-2')`, [tresCamion])
-await one(`select * from poner_marchamo($1, 'A-3')`, [tresCamion])
+await one(`select * from poner_marchamo($1, '000001')`, [tresCamion])
+await one(`select * from poner_marchamo($1, '000002')`, [tresCamion])
+await one(`select * from poner_marchamo($1, '000003')`, [tresCamion])
 
-const cuarto = await falla(`select * from poner_marchamo($1, 'A-4')`, [tresCamion])
+const cuarto = await falla(`select * from poner_marchamo($1, '000004')`, [tresCamion])
 check(cuarto?.includes('hasta 3 marchamos'), 'un camion lleva tres marchamos y no cuatro')
 
-const repetido = await falla(`select * from poner_marchamo($1, 'a-1 ')`, [tresCamion])
+const repetido = await falla(`select * from poner_marchamo($1, '000001')`, [tresCamion])
 check(
   repetido?.includes('ya está anotado'),
-  'el mismo numero no se cuenta dos veces en el mismo camion, ni con otra caja ni con espacios',
+  'el mismo numero no se cuenta dos veces en el mismo camion, ni con ceros de mas ni con espacios',
 )
 
 const vacio = await falla(`select * from poner_marchamo($1, '   ')`, [tresCamion])
@@ -187,16 +187,29 @@ await one(
 )
 const deProducto = await falla(`select * from poner_marchamo($1, '7501234567893')`, [tresCamion])
 check(
-  deProducto?.includes('de un producto'),
-  'el codigo de una caja no se guarda como marchamo: es un escaneo que se fue al campo de al lado',
+  deProducto?.includes('6 dígitos'),
+  'el codigo de una caja se para por el largo: trece digitos no son un marchamo',
 )
 const deSku = await falla(`select * from poner_marchamo($1, 'P-1')`, [tresCamion])
-check(deSku?.includes('de un producto'), 'y tampoco el SKU, que es lo que se escanea a mano')
+check(deSku?.includes('sin letras'), 'y el SKU se para por las letras')
+
+// Y el control de producto sigue haciendo falta para el caso que el largo no caza: un codigo
+// de caja de seis digitos, que pasaria por marchamo sin que nadie lo notara.
+await one(
+  `insert into barcode (packaging_level_id, code, symbology)
+   select id, '123456', 'INTERNO' from packaging_level where product_id = $1`,
+  [producto],
+)
+const seisDeProducto = await falla(`select * from poner_marchamo($1, '123456')`, [tresCamion])
+check(
+  seisDeProducto?.includes('de un producto'),
+  'un codigo de caja de seis digitos si lo caza el control de producto',
+)
 
 // El mismo numero en otro camion avisa, pero no se rechaza: un marchamo es de un solo uso,
 // asi que repetido es casi siempre un digito mal leido, y el que lo tiene en la mano decide.
 const otro = await camionListo('T-103')
-const aviso = await one(`select * from poner_marchamo($1, '4418293')`, [otro])
+const aviso = await one(`select * from poner_marchamo($1, '441829')`, [otro])
 check(aviso.repetido === true, 'un numero que ya salio en otro camion avisa')
 check(aviso.en_el_camion === 'T-100', 'y dice en cual, para poder ir a mirarlo')
 check(
@@ -214,9 +227,9 @@ check(
 // meteria asi, y el orden de los marchamos es el orden de las puertas.
 const deUnGolpe = await camionListo('T-104')
 await db.query(`begin`)
-await one(`select * from poner_marchamo($1, 'B-1')`, [deUnGolpe])
-await one(`select * from poner_marchamo($1, 'B-2')`, [deUnGolpe])
-await one(`select * from poner_marchamo($1, 'B-3')`, [deUnGolpe])
+await one(`select * from poner_marchamo($1, '000021')`, [deUnGolpe])
+await one(`select * from poner_marchamo($1, '000022')`, [deUnGolpe])
+await one(`select * from poner_marchamo($1, '000023')`, [deUnGolpe])
 await db.query(`commit`)
 
 // Y con la misma hora a la fuerza, que es lo que fallo en el CI: el reloj no siempre
@@ -228,14 +241,14 @@ await db.query(
 check(
   (await todas(`select * from marchamos_del_camion($1)`, [deUnGolpe]))
     .map((m) => m.codigo)
-    .join(' ') === 'B-1 B-2 B-3',
+    .join(' ') === '000021 000022 000023',
   'tres marchamos con la misma hora salen en el orden en que se pusieron, no al azar',
 )
 
 const lista = await todas(`select * from marchamos_del_camion($1)`, [tresCamion])
 check(lista.length === 3, 'los tres marchamos salen')
 check(
-  lista.map((m) => m.codigo).join(' ') === 'A-1 A-2 A-3',
+  lista.map((m) => m.codigo).join(' ') === '000001 000002 000003',
   'y en el orden en que se pusieron, que es el de las puertas',
 )
 check(lista[0].puso === 'ana', 'con el nombre de quien lo puso')
@@ -246,21 +259,21 @@ check(
 
 // --- 6. un marchamo mal tecleado se quita, y despues de salir ya no ---------------------
 
-await one(`select quitar_marchamo($1, 'A-3')`, [tresCamion])
+await one(`select quitar_marchamo($1, '000003')`, [tresCamion])
 check(
   (await todas(`select * from marchamos_del_camion($1)`, [tresCamion])).length === 2,
   'un numero mal tecleado se quita mientras el camion no haya salido',
 )
 
-const yaSalio = await falla(`select * from poner_marchamo($1, 'Z-9')`, [camion])
+const yaSalio = await falla(`select * from poner_marchamo($1, '000009')`, [camion])
 check(yaSalio?.includes('ya salió'), 'al camion que ya salio no se le añaden marchamos')
-const noSeQuita = await falla(`select quitar_marchamo($1, '4418293')`, [camion])
+const noSeQuita = await falla(`select quitar_marchamo($1, '441829')`, [camion])
 check(noSeQuita?.includes('ya salió'), 'ni se le quitan: lo que salio queda congelado')
 
 // --- 7. los permisos --------------------------------------------------------------------
 
 await como(operario)
-const sinPermiso = await falla(`select * from poner_marchamo($1, 'X-1')`, [tresCamion])
+const sinPermiso = await falla(`select * from poner_marchamo($1, '000011')`, [tresCamion])
 check(sinPermiso?.includes('chequeador'), 'el marchamo lo pone el chequeador, no el auxiliar')
 
 // --- 8. y nadie lo edita por la API -----------------------------------------------------
@@ -304,7 +317,7 @@ check(tocarlo === null, 'y tocarle otra cosa a esa fila no se estrella por los m
 const enHistorico = await todas(`select * from historico_de_despachos(null, null, null, null)`)
 const delCamion = enHistorico.find((c) => c.transporte === 'T-100')
 check(
-  (delCamion?.marchamos ?? []).join() === '4418293',
+  (delCamion?.marchamos ?? []).join() === '441829',
   'el historico dice con que marchamo salio el camion',
 )
 check(
@@ -313,7 +326,7 @@ check(
 )
 
 const porMarchamo = await todas(
-  `select transporte from historico_de_despachos('4418293', null, null, null)`,
+  `select transporte from historico_de_despachos('441829', null, null, null)`,
 )
 check(
   porMarchamo.length === 1 && porMarchamo[0].transporte === 'T-100',
