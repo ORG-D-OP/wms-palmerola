@@ -65,7 +65,7 @@ function fallo(error: { code?: string; message: string }): Fail {
 const Pedido = z
   .string()
   .trim()
-  .regex(/^(\d{4,20}|SA-\d{6}-\d{2})$/, 'Ese no es un pedido ni un código de ingreso.')
+  .regex(/^(\d{4,20}|SA-\d{6}-\d{2})$/, 'Ese no es un número de camión ni un código de ingreso.')
 
 /**
  * El andén donde se está descargando, que es donde queda el producto que baje.
@@ -117,7 +117,9 @@ export async function buscarIngreso(
   // Las vistas devuelven todo como anulable: Postgres no promete lo contrario.
   const doc = docs?.[0]
   if (!doc?.id || !doc.pedido) {
-    return { ok: false, error: `No hay ningún ingreso con el pedido ${parsed.data}.` }
+    // Ni pedido ni documento: el papel trae a veces uno y a veces el otro, y decir «pedido»
+    // mandaba a buscar un número que esa hoja no tiene.
+    return { ok: false, error: `No hay ningún ingreso con el número ${parsed.data}.` }
   }
 
   const { data: detalle } = await supabase

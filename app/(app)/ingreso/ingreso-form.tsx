@@ -457,7 +457,7 @@ export function IngresoForm({
         {enElAnden ? (
           <>
             <ScanInput
-              label="Pedido del comprobante de carga"
+              label="Pedido o documento del comprobante de carga"
               disabled={pending}
               onScan={(codigo) => {
                 limpiar()
@@ -467,8 +467,9 @@ export function IngresoForm({
             />
             {errorEscaneo ? <Aviso>{errorEscaneo}</Aviso> : null}
             <p className="text-sm text-azul/60">
-              Son los ocho dígitos de la página que trae la lista de productos. Se abre una vez
-              por camión; después solo se escanean las etiquetas de los pallets.
+              Sirve cualquiera de los números de la página que trae la lista de productos: el
+              pedido, la entrega o el documento. Se abre una vez por camión; después solo se
+              escanean las etiquetas de los pallets.
             </p>
           </>
         ) : dock ? null : (
