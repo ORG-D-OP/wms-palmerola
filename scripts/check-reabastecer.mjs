@@ -575,7 +575,9 @@ await db.query(`delete from task where type = 'REPLENISH'`)
 await db.query(`delete from stock`)
 await dejar(cara.id, galleta, null, 15)
 await dejar(reserva.id, galleta, 'PAL-BUENO', 200)
-await dejar(lejano.id, jugo, 'PAL-JUGO-2', 200)
+// Suelto y sin matricula a proposito: lo que se prueba aqui es que la cara de galleta no
+// acepta jugo, y un pallet entero de jugo le estrenaria cara a jugo, que es otra tarea.
+await dejar(lejano.id, jugo, null, 200)
 await como(jefe)
 await one(`select * from lanzar_reabastecimiento()`)
 const conProducto = await one(`select id from task where type = 'REPLENISH'`)
@@ -671,6 +673,80 @@ check(
 check(
   (await todas(`select * from verify_ledger()`)).length === 0,
   'y el libro mayor cuadra después de todo esto',
+)
+
+// ---------------------------------------------------------------------------------------
+// La cara que todavia no existe
+// ---------------------------------------------------------------------------------------
+
+// Lo que entra por primera vez se queda entero en almacen: nadie le ha dado cara de picking
+// nunca, asi que no habia renglon de existencia que mirar y la lista no lo veia.
+
+await como(jefe)
+await limpiar()
+await dejar(reserva.id, jugo, 'PAL-JUGO-NUEVO', 200)
+
+const estrena = await todas(`select * from posiciones_a_reabastecer()`)
+check(estrena.length === 1, 'un producto sin cara de picking entra en la lista')
+check(estrena[0]?.product_id === jugo, 'y es el que acaba de llegar')
+check(
+  estrena[0]?.location_id === cara.id,
+  'la cara que le toca es la boca de su propio carril: el pallet sube, no viaja',
+)
+check(Number(estrena[0]?.pct) === 0, 'y va en cero, que es lo que hay en una cara que no existe')
+
+const aviso = await todas(`select * from picking_bajo`)
+check(
+  aviso.some((f) => f.posicion === cara.code && Number(f.pct) === 0),
+  'el jefe la ve en el aviso antes de lanzar, no despues de apretar el boton',
+)
+
+await one(`select * from lanzar_reabastecimiento()`)
+const nacida = await one(`select to_location_id, product_id from task where type = 'REPLENISH'`)
+check(
+  nacida.to_location_id === cara.id && nacida.product_id === jugo,
+  'y al lanzar nace la tarea que la estrena',
+)
+
+// Sin estiba cargada tambien: el tope sale de `pallet_config`, que un producto nacido de un
+// archivo de SAP no tiene, y pedirle las medidas del hueco a quien solo necesita saber que
+// esta vacio lo dejaba fuera para siempre.
+await limpiar()
+const { id: sinEstiba } = await one(
+  `insert into product (sku, name, base_uom) values ('REP-SIN-ESTIBA', 'REP-SIN-ESTIBA', 'ST')
+   returning id`,
+)
+await one(
+  `insert into packaging_level (product_id, code, qty_base_units, is_pick_unit)
+   values ($1, 'CASE', 10, true) returning id`,
+  [sinEstiba],
+)
+await dejar(reserva.id, sinEstiba, 'PAL-SIN-ESTIBA', 120)
+
+const conSinEstiba = await todas(`select * from posiciones_a_reabastecer()`)
+check(
+  conSinEstiba.length === 1 && conSinEstiba[0].product_id === sinEstiba,
+  'un producto sin estiba cargada tambien estrena cara: vacia es vacia',
+)
+
+// Dos sin cara no se pelean la misma posicion.
+await limpiar()
+await dejar(reserva.id, jugo, 'PAL-JUGO-DOS', 200)
+await dejar(otroCarril.id, sinEstiba, 'PAL-SIN-ESTIBA-DOS', 120)
+
+const dos = await todas(`select * from posiciones_a_reabastecer()`)
+check(dos.length === 2, 'dos productos sin cara entran los dos')
+check(
+  dos[0].location_id !== dos[1].location_id,
+  'y cada uno a su posicion: dos pallets al mismo hueco no cabrian',
+)
+
+// Y no se gasta una posicion en quien no tiene con que llenarla.
+await limpiar()
+await dejar(reserva.id, jugo, null, 200)
+check(
+  (await todas(`select * from posiciones_a_reabastecer()`)).length === 0,
+  'de cajas sueltas no se estrena cara: hace falta un pallet entero',
 )
 
 await db.close()
