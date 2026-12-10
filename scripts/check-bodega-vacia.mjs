@@ -91,13 +91,13 @@ check(
 // en la bodega, que es como estaba de verdad al arrancar. Y tiene que ser boca de carril de
 // alimento: `reasignar_area` manda lo de adentro al almacen, y una posicion marcada de no
 // alimento rechaza una galleta al escanearla (0097).
-const [cara, otraCara] = await todas(
+const [cara, otraCara, terceraCara] = await todas(
   `select distinct on (l.carril) l.carril, l.id, l.code
    from location l
    where l.kind = 'floor_stack' and coalesce(l.grupo, 'ALIMENTO') = 'ALIMENTO'
      and l.retired_at is null
    order by l.carril, l.dist_despacho_m nulls last, l.code
-   limit 2`,
+   limit 3`,
 )
 await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [cara.id])
 
@@ -213,6 +213,73 @@ await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [otraCara.id])
 check(
   (await todas(`select * from caras_por_estrenar where product_id = $1`, [producto])).length === 0,
   'declarar otra cara no le estrena una segunda al que ya tiene la suya',
+)
+
+// ---------------------------------------------------------------------------------------
+// 7. Y una cara por producto, aunque el reparto de varias vueltas
+// ---------------------------------------------------------------------------------------
+
+// El 10/12 el aviso decia ocho caras y el reparto creo veinte tareas. El reparto va en vueltas
+// porque un pallet sirve para una cara sola, y en la segunda vuelta el producto seguia sin una
+// caja en picking —la tarea no mueve nada hasta que se hace—, asi que se le daba otra cara. Con
+// dos caras libres y cinco vueltas, esto salian dos tareas.
+await one(`select reasignar_area(array[$1::uuid], 'PICKING')`, [terceraCara.id])
+
+const { id: otro } = await one(
+  `insert into product (sku, name, base_uom) values ('VAC-2', 'Galleta de prueba 2', 'ST')
+   returning id`,
+)
+await one(
+  `insert into packaging_level (product_id, code, qty_base_units, is_pick_unit)
+   values ($1, 'CASE', 24, true) returning id`,
+  [otro],
+)
+await one(
+  `insert into pallet_config (product_id, pallet_type_code, cases_per_layer, layers,
+                              cases_per_pallet, allows_stacking, max_stack)
+   values ($1, (select code from pallet_type limit 1), 10, 2, 20, false, 1) returning id`,
+  [otro],
+)
+const { id: dondeOtro } = await one(`select suggest_putaway_location($1) as id`, [otro])
+const { id: matriculaOtro } = await one(
+  `insert into lpn (code, source) values ('PAL-VACIA-2', 'INTERNO') returning id`,
+)
+await one(
+  `select post_movement('RECEIPT'::movement_type, $1::uuid, 480::numeric, null, $2::uuid,
+     $3::uuid, 'L-VAC2'::text, '2027-12-31'::date)`,
+  [otro, dondeOtro, matriculaOtro],
+)
+
+// Dos pallets, que es lo que habia en bodega: con uno solo la segunda vuelta se queda sin
+// origen y el fallo no se ve.
+const { id: matriculaOtro2 } = await one(
+  `insert into lpn (code, source) values ('PAL-VACIA-3', 'INTERNO') returning id`,
+)
+await one(
+  `select post_movement('RECEIPT'::movement_type, $1::uuid, 480::numeric, null, $2::uuid,
+     $3::uuid, 'L-VAC2'::text, '2027-12-31'::date)`,
+  [otro, dondeOtro, matriculaOtro2],
+)
+
+check(
+  (await todas(`select * from caras_por_estrenar where product_id = $1`, [otro])).length === 1,
+  'con dos caras libres se le ofrece una sola',
+)
+
+await one(`select * from lanzar_reabastecimiento()`)
+check(
+  (
+    await todas(
+      `select id from task where type = 'REPLENISH' and status <> 'CANCELLED'
+         and product_id = $1`,
+      [otro],
+    )
+  ).length === 1,
+  'y el reparto crea una tarea, no una por vuelta',
+)
+check(
+  (await todas(`select * from caras_por_estrenar where product_id = $1`, [otro])).length === 0,
+  'con el pallet ya en camino no se le ofrece otra cara',
 )
 
 check(
