@@ -39,6 +39,13 @@
  *
  * Sólo entran los productos que de verdad tienen un pallet que mandar: entero, sin apartar y
  * sin vencer. Pedir la cara de uno que no tiene con qué llenarla gastaría la posición.
+ *
+ * **El jabón no duerme con la comida** (0097), así que el reparto va por grupo: una cara
+ * marcada de no alimento no se le da a un alimento ni al revés, o la tarea nacería imposible
+ * —el destino la rechazaría al escanearlo—. Mientras el sitio no segregue, el grupo no cuenta
+ * y el reparto es uno solo. Y cuando sí segrega, una posición **sin grupo declarado** se queda
+ * fuera del estreno: no se sabe de quién es, y dársela a los dos repartos la entregaría dos
+ * veces.
  */
 create or replace view caras_por_estrenar as
 with dueno as materialized (
@@ -59,7 +66,9 @@ libre as (
     l.pick_sequence,
     l.code as posicion,
     coalesce(l.level, 0)::smallint as nivel,
-    case when d.cuantos = 1 then d.product_id end as dueno_id
+    case when d.cuantos = 1 then d.product_id end as dueno_id,
+    case when (select bool_or(segrega_no_alimento) from site) then l.grupo else 'TODOS' end
+      as reparto
   from location l
   join lane la on la.id = l.lane_id
   join location_usage u on u.code = l.usage_code
@@ -83,7 +92,15 @@ libre as (
     )
 ),
 sin_cara as (
-  select p.id as product_id, p.sku, p.name as producto, coalesce(ab.clase, 'C') as clase
+  select
+    p.id as product_id,
+    p.sku,
+    p.name as producto,
+    coalesce(ab.clase, 'C') as clase,
+    case
+      when (select bool_or(segrega_no_alimento) from site) then grupo_del_producto(p.id)
+      else 'TODOS'
+    end as reparto
   from product p
   left join producto_abc ab on ab.product_id = p.id
   where not exists (
@@ -114,18 +131,24 @@ propia as (
   select distinct on (sc.product_id) sc.*, lb.location_id, lb.zone_id, lb.carril,
          lb.pick_sequence, lb.posicion, lb.nivel
   from sin_cara sc
+  -- Sin grupo declarado no hay nada que chocar: el destino sólo rechaza lo que está marcado.
+  -- Y aquí no hay dos productos que puedan pelearse la misma, porque el carril es de uno.
   join libre lb on lb.dueno_id = sc.product_id
+    and (lb.reparto is null or lb.reparto = sc.reparto)
   order by sc.product_id, lb.pick_sequence nulls last, lb.posicion
 ),
 resto as (
-  select sc.*, row_number() over (order by sc.clase, sc.sku) as n
+  select sc.*, row_number() over (partition by sc.reparto order by sc.clase, sc.sku) as n
   from sin_cara sc
   where not exists (select 1 from propia pr where pr.product_id = sc.product_id)
 ),
 vacia as (
-  select lb.*, row_number() over (order by lb.pick_sequence nulls last, lb.posicion) as n
+  select
+    lb.*,
+    row_number() over (partition by lb.reparto order by lb.pick_sequence nulls last, lb.posicion)
+      as n
   from libre lb
-  where lb.dueno_id is null
+  where lb.dueno_id is null and lb.reparto is not null
 )
 select product_id, sku, producto, clase, location_id, zone_id, carril, pick_sequence,
        posicion, nivel
@@ -134,7 +157,7 @@ union all
 select r.product_id, r.sku, r.producto, r.clase, v.location_id, v.zone_id, v.carril,
        v.pick_sequence, v.posicion, v.nivel
 from resto r
-join vacia v on v.n = r.n;
+join vacia v on v.reparto = r.reparto and v.n = r.n;
 
 grant select on caras_por_estrenar to authenticated;
 
@@ -507,3 +530,51 @@ from (select * from baja union all select * from nueva) t
 order by t.pct, t.pick_sequence nulls last, t.posicion;
 
 grant select on picking_bajo to authenticated;
+
+-- ---------------------------------------------------------------------------------------
+-- Y cómo se apila al llegar
+-- ---------------------------------------------------------------------------------------
+
+/**
+ * Lo que está sin hacer, para la pantalla del que lo hace y la del que reparte.
+ *
+ * Nuevo: **cuánto hay ya en la cara**. El listón de consolidación existe justamente para que
+ * lo que queda quepa encima del pallet nuevo, pero la pantalla sólo lo decía de pasada y en
+ * gris, así que el 10/12 alguien dejó el pallet nuevo encima de las cajas que ya estaban. Con
+ * el número a la vista la instrucción se puede escribir entera: el pallet entero va al piso y
+ * lo que había se sube encima.
+ */
+create or replace view reabastecimientos_pendientes as
+  select
+    t.id as task_id,
+    t.status,
+    t.assigned_to,
+    t.created_at,
+    t.min_level as nivel,
+    o.code as origen,
+    d.code as destino,
+    d.pick_sequence,
+    z.name as zona,
+    lp.code as matricula,
+    pr.sku,
+    pr.name as producto,
+    t.lot,
+    t.expiry_date,
+    t.qty_base,
+    coalesce(pl.qty_base_units, 1) as por_caja,
+    (select count(*)::integer from tarea_devuelta td where td.task_id = t.id) as vueltas,
+    coalesce(
+      (select sum(s.qty_base) from stock s where s.location_id = t.to_location_id),
+      0
+    ) as hay_en_destino
+  from task t
+  join product pr on pr.id = t.product_id
+  left join location o on o.id = t.from_location_id
+  left join location d on d.id = t.to_location_id
+  left join lane la on la.id = d.lane_id
+  left join zone z on z.id = la.zone_id
+  left join lpn lp on lp.id = t.lpn_id
+  left join packaging_level pl on pl.product_id = t.product_id and pl.code = 'CASE'
+  where t.type = 'REPLENISH' and t.status in ('READY', 'ASSIGNED', 'IN_PROGRESS');
+
+grant select on reabastecimientos_pendientes to authenticated;

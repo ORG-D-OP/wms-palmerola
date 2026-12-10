@@ -41,7 +41,11 @@ export default async function ReabastecerPage({
   searchParams: Promise<{ todas?: string }>
 }) {
   const user = await requirePermission('reabastecimiento:ejecutar')
-  const puedeLanzar = can(user.roles, 'reabastecimiento:lanzar')
+  // El rango dice a qué tiene derecho; el rol del turno, a qué le toca hoy. Lanzar y mover los
+  // listones es del que está de jefe: el que entra a trabajar de auxiliar o de montacarguista
+  // ve sólo su parte, la de tomar tareas, aunque su rango sea el de arriba.
+  const puedeLanzar =
+    can(user.roles, 'reabastecimiento:lanzar') && can(user.workingRole, 'reabastecimiento:lanzar')
   const { todas } = await searchParams
   const supabase = await createSupabaseServerClient()
 
@@ -50,7 +54,7 @@ export default async function ReabastecerPage({
       supabase
         .from('reabastecimientos_pendientes')
         .select(
-          'task_id, origen, destino, matricula, sku, producto, qty_base, por_caja, status, vueltas, pick_sequence',
+          'task_id, origen, destino, matricula, sku, producto, qty_base, por_caja, status, vueltas, pick_sequence, hay_en_destino',
         )
         .eq('assigned_to', user.id)
         .order('pick_sequence', { nullsFirst: false }),
@@ -89,6 +93,7 @@ export default async function ReabastecerPage({
       porCaja: Number(m.por_caja || 1),
       empezado: m.status === 'IN_PROGRESS',
       vueltas: Number(m.vueltas ?? 0),
+      hayEnDestino: Number(m.hay_en_destino ?? 0),
     }))
     .sort((a, b) => Number(b.empezado) - Number(a.empezado))
 
