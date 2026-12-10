@@ -24,6 +24,8 @@ export type Pendiente = {
   empezado: boolean
   /** Cuántas veces ha vuelto a la cola. Si vuelve mucho, el problema no es de quien la trae. */
   vueltas: number
+  /** Lo que ya hay en la cara, en unidades. Decide cómo se apila al llegar. */
+  hayEnDestino: number
 }
 
 /**
@@ -225,11 +227,32 @@ export function MisTareas({ pendientes, cola }: { pendientes: Pendiente[]; cola:
                         disabled={pending}
                         onScan={dejarEn(p.tarea)}
                       />
-                      <p className="text-sm text-azul/60">
-                        Va a {nombrePosicion(origen.a)}
-                        {frenteOFondo(origen.a) ? `, ${frenteOFondo(origen.a)}` : ''}. Lo que
-                        quede ahí se sube encima del pallet nuevo.
-                      </p>
+                      {/*
+                        El apilado, dicho entero y no de pasada. El listón de consolidación
+                        existe para que lo que queda quepa encima del pallet nuevo, pero esto
+                        se decía en gris y al final: el 10/12 alguien dejó el pallet nuevo
+                        encima de las diez cajas que ya estaban, que es al revés de como se
+                        surte. Con el número a la vista la instrucción se puede dar completa.
+                      */}
+                      {p.hayEnDestino > 0 ? (
+                        <p className="flex items-start gap-1.5 rounded-2xl bg-azul-08 p-3 text-sm">
+                          <Icon name="moving" className="!text-[18px] shrink-0 text-azul/60" />
+                          <span>
+                            Va a {nombrePosicion(origen.a)}
+                            {frenteOFondo(origen.a) ? `, ${frenteOFondo(origen.a)}` : ''}, donde
+                            ya hay {textoCajas(p.hayEnDestino, p.porCaja)}.{' '}
+                            <strong>Baja esas cajas, pon el pallet nuevo en el piso y súbelas
+                            encima</strong>: lo abierto tiene que quedar arriba, que es de donde
+                            se surte.
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-sm text-azul/60">
+                          Va a {nombrePosicion(origen.a)}
+                          {frenteOFondo(origen.a) ? `, ${frenteOFondo(origen.a)}` : ''}. La cara
+                          está vacía: el pallet va al piso.
+                        </p>
+                      )}
                     </>
                   )}
 
