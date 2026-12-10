@@ -4341,6 +4341,22 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      caras_por_estrenar: {
+        Row: {
+          carril: string | null
+          clase: string | null
+          location_id: string | null
+          nivel: number | null
+          pick_sequence: number | null
+          posicion: string | null
+          product_id: string | null
+          producto: string | null
+          sku: string | null
+          zone_id: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       carga_por_anden: {
         Row: {
           anden: string | null
@@ -5054,6 +5070,7 @@ export type Database = {
           created_at: string | null
           destino: string | null
           expiry_date: string | null
+          hay_en_destino: number | null
           lot: string | null
           matricula: string | null
           nivel: number | null
