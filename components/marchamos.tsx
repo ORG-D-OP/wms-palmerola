@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { ScanInput } from '@/components/ui/scan-input'
 import { Icon } from '@/components/ui/icon'
-import { CAMPO_SIN_ANCHO } from '@/components/ui/campos'
+import { BOTON_SUAVE, CAMPO_SIN_ANCHO } from '@/components/ui/campos'
 import { plural } from '@/lib/plural'
 
 /** Un marchamo puesto: el plastiquito con su número, quién lo puso, a qué hora y quién lo corrigió. */
@@ -35,6 +35,13 @@ const DIGITOS = 6
  * cualquier cosa de hasta 40 caracteres, y un escaneo que se iba a este campo quedaba de
  * marchamo.
  *
+ * Y **se cierra a mano**. Con tres puestos la caja se iba sola, pero un camión de dos —o de
+ * uno, o de ninguno— la dejaba abierta el resto de la descarga: el dedo queda dentro de ese
+ * campo, así que el siguiente escaneo, que era la etiqueta de un pallet, caía aquí recortado
+ * a seis dígitos. Por eso el botón de terminar: quita la caja de en medio y el lector vuelve
+ * a donde tiene que estar. No cierra nada en la base —lo que hay anotado es lo que hay—, y
+ * si falta uno se vuelve a abrir.
+ *
  * Y ninguna de esas reglas ve el error de 105908 por 105907, que son seis dígitos y están mal.
  * Para eso **el número se edita en su renglón** mientras el camión no se haya ido: así no
  * cambia de puerta —el orden de la lista es el de las puertas— y queda escrito quién lo
@@ -63,6 +70,11 @@ export function Marchamos({
   const lleno = marchamos.length >= TOPE
   /** Cuál se está corrigiendo, si alguno. */
   const [editando, setEditando] = useState<string | null>(null)
+  /** Él dijo que ya no viene ninguno más, con menos de los tres que caben. */
+  const [terminado, setTerminado] = useState(false)
+  // Sin ninguno anotado el camión no sale, así que en despacho no hay nada que terminar.
+  const puedeTerminar = editable && !lleno && (marchamos.length > 0 || !obligatorio)
+  const pidiendo = editable && !lleno && !terminado
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-borde p-4">
@@ -73,22 +85,49 @@ export function Marchamos({
         </span>
       </div>
 
-      {editable && !lleno ? (
-        <ScanInput
-          label="Escanea o escribe el número del marchamo"
+      {pidiendo ? (
+        <>
+          <ScanInput
+            label="Escanea o escribe el número del marchamo"
+            disabled={pending}
+            digitos={DIGITOS}
+            onScan={onPoner}
+          />
+          {puedeTerminar ? (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setTerminado(true)}
+              className={BOTON_SUAVE}
+            >
+              {marchamos.length === 0
+                ? 'El camión no trae marchamos'
+                : `Ya están todos: son ${plural(marchamos.length, 'marchamo', 'marchamos')}`}
+            </button>
+          ) : null}
+        </>
+      ) : null}
+
+      {editable && !lleno && terminado ? (
+        <button
+          type="button"
           disabled={pending}
-          digitos={DIGITOS}
-          onScan={onPoner}
-        />
+          onClick={() => setTerminado(false)}
+          className={BOTON_SUAVE}
+        >
+          Falta anotar otro
+        </button>
       ) : null}
 
       {marchamos.length === 0 ? (
         <p className="text-sm text-azul/60">
           {!editable
             ? 'Sin marchamos todavía.'
-            : obligatorio
-              ? 'El camión no se cierra sin marchamos. Anótalos antes de cerrar las puertas.'
-              : 'Si el camión trae marchamos, anótalos antes de romperlos. Si no trae, no pasa nada.'}
+            : terminado
+              ? 'El camión no trae marchamos.'
+              : obligatorio
+                ? 'El camión no se cierra sin marchamos. Anótalos antes de cerrar las puertas.'
+                : 'Si el camión trae marchamos, anótalos antes de romperlos. Si no trae, no pasa nada.'}
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-borde">
@@ -129,7 +168,10 @@ export function Marchamos({
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => onQuitar(m.codigo)}
+                      onClick={() => {
+                        setTerminado(false)
+                        onQuitar(m.codigo)
+                      }}
                       aria-label={`Quitar el marchamo ${m.codigo}`}
                       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-azul-08 text-azul hover:bg-azul-15 disabled:opacity-50"
                     >
