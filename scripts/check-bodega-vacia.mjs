@@ -154,6 +154,10 @@ check(porEstrenar.length === 1, 'ahora si hay algo que reabastecer: el producto 
 check(porEstrenar[0]?.location_id === cara.id, 'y la cara que le toca es la que se declaro')
 
 await one(`select * from lanzar_reabastecimiento()`)
+check(
+  (await todas(`select * from picking_bajo`)).length === 0,
+  'y el aviso deja de ensenarla: la lista del jefe es lo que el boton va a hacer',
+)
 const tarea = await one(
   `select id, assigned_to, from_location_id, to_location_id from task
    where type = 'REPLENISH'`,

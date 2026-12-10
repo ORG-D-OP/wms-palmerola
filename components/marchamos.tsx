@@ -102,7 +102,9 @@ export function Marchamos({
             >
               {marchamos.length === 0
                 ? 'El camión no trae marchamos'
-                : `Ya están todos: son ${plural(marchamos.length, 'marchamo', 'marchamos')}`}
+                : marchamos.length === 1
+                  ? 'Ya está: es el único marchamo'
+                  : `Ya están todos: son ${marchamos.length} marchamos`}
             </button>
           ) : null}
         </>
