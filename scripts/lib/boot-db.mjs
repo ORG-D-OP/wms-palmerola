@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-const DIR = 'supabase/migrations'
+export const DIR = 'supabase/migrations'
 
 /** Postgres en memoria con las migraciones aplicadas. Simula lo que Supabase ya trae. */
 export async function bootDb({ log = false } = {}) {
