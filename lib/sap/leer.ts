@@ -1,4 +1,6 @@
 import type { Libro } from '../xlsx.ts'
+import { plural } from '../plural.ts'
+import { leerMaestro, type Maestro } from '../maestro.ts'
 import {
   fecha,
   filasDe,
@@ -82,6 +84,8 @@ export type Leido = {
   inventario?: FilaInventario[]
   pronostico?: FilaPronostico[]
   salidas?: FilaSalida[]
+  /** El maestro no viaja por filas sino entero, porque se guarda de un golpe o no se guarda. */
+  maestro?: Maestro
   resumen?: Record<string, number>
 }
 
@@ -445,6 +449,50 @@ async function traza(libro: Libro, donde: Donde): Promise<Leido> {
   }
 }
 
+/**
+ * El maestro de materiales. No es un reporte de SAP —lo arma la empresa— pero entra por la
+ * misma puerta, y aquí sólo se traduce: guardarlo es de una sola pieza, así que no se parte en
+ * tandas como los demás.
+ *
+ * La segunda hoja lista los códigos que la empresa ya usa y SAP todavía no trae. Si el libro
+ * no la lleva, no pasa nada: se carga lo que haya.
+ */
+async function maestroDeMateriales(libro: Libro, donde: Donde): Promise<Leido> {
+  const POR_VENIR = 'Hoja2'
+  const datos = leerMaestro(
+    await libro.filas(donde.hoja),
+    libro.hojas.includes(POR_VENIR) && POR_VENIR !== donde.hoja
+      ? await libro.filas(POR_VENIR)
+      : [],
+  )
+
+  const avisos: string[] = []
+  if (datos.revisar.conflictosDeVerdad > 0) {
+    avisos.push(
+      `${plural(datos.revisar.conflictosDeVerdad, 'código de barras', 'códigos de barras')} ` +
+        'que apuntan a productos distintos. El escaneo los resuelve por el camión o la tarea, ' +
+        'pero conviene mirarlos en Productos.',
+    )
+  }
+  if (datos.revisar.sinUnidades.length > 0) {
+    avisos.push(
+      `${plural(datos.revisar.sinUnidades.length, 'material', 'materiales')} sin las unidades ` +
+        `por caja en el nombre: quedaron en una. ${datos.revisar.sinUnidades.join(', ')}`,
+    )
+  }
+
+  return {
+    kind: 'MAESTRO',
+    leidas: datos.productos.length,
+    avisos,
+    maestro: datos,
+    resumen: {
+      'sin DUN-14': datos.revisar.sinDun.length,
+      'código compartido entre variantes': datos.revisar.compartidosEntreVariantes,
+    },
+  }
+}
+
 /** Lee el archivo que sea y devuelve sus filas ya entendidas, o nada si no se reconoce. */
 export async function leer(libro: Libro, zonaDelPronostico: string): Promise<Leido | null> {
   const donde = await reconocer(libro)
@@ -462,5 +510,7 @@ export async function leer(libro: Libro, zonaDelPronostico: string): Promise<Lei
       return salidas(libro, donde)
     case 'TRAZA':
       return traza(libro, donde)
+    case 'MAESTRO':
+      return maestroDeMateriales(libro, donde)
   }
 }

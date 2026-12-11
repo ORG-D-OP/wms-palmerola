@@ -9,7 +9,9 @@ import { leer, type Leido } from '@/lib/sap/leer'
 import { NOMBRE, fechaDelArchivo, porDocumento, tandas, type Reporte } from '@/lib/sap/reportes'
 import { huella } from '@/lib/sap/huella'
 import { plural } from '@/lib/plural'
-import { cargarTanda, huellasConocidas, registrarCarga, zonaDelPronostico } from './actions'
+import { cargarTanda, huellasConocidas, registrarCarga, zonaDelPronostico,
+  cargarMaestro,
+} from './actions'
 
 /**
  * Cuántas filas van en cada envío. Vercel corta el cuerpo en 4.5 MB y una fila de ingreso
@@ -26,6 +28,8 @@ const CLAVE = {
   PRONOSTICO: (f: { material: string }) => f.material,
   SALIDAS: (f: { pedido: string }) => f.pedido,
   TRAZA: () => '',
+  // El maestro sale antes de llegar aquí: va entero, no por documentos.
+  MAESTRO: () => '',
 } as const
 
 const FILAS: Record<Reporte, (l: Leido) => unknown[]> = {
@@ -35,6 +39,7 @@ const FILAS: Record<Reporte, (l: Leido) => unknown[]> = {
   PRONOSTICO: (l) => l.pronostico ?? [],
   SALIDAS: (l) => l.salidas ?? [],
   TRAZA: () => [],
+  MAESTRO: () => [],
 }
 
 /**
@@ -127,6 +132,26 @@ export function DatosForm() {
             paso: 'error',
             error: 'No se reconoce: no trae las columnas de ninguno de los reportes conocidos.',
           })
+          continue
+        }
+
+        // El maestro no se parte en tandas: o entra entero o no entra. Por eso sale del
+        // camino comun antes de la huella y del troceado, que son para los de SAP.
+        if (leido.kind === 'MAESTRO') {
+          const avance: Avance = {
+            kind: leido.kind,
+            leidas: leido.leidas,
+            avisos: leido.avisos,
+          }
+          actualizar(i, { ...avance, paso: 'subiendo', hechas: 0, de: leido.leidas })
+          const res = await cargarMaestro(leido.maestro)
+          if (!res.ok) {
+            actualizar(i, { paso: 'error', error: res.error })
+            continue
+          }
+          const total = { ...leido.resumen, ...res.detalle }
+          await registrarCarga(leido.kind, file.name, leido.leidas, total)
+          actualizar(i, { ...avance, paso: 'listo', detalle: total })
           continue
         }
 

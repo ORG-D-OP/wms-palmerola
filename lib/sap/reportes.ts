@@ -5,7 +5,14 @@ import { fechaDeCelda, type Libro } from '../xlsx.ts'
  * nada a la persona: por las columnas que trae. Nadie tiene que acertar un desplegable a las
  * seis de la mañana.
  */
-export type Reporte = 'INGRESO' | 'DESPACHO' | 'INVENTARIO' | 'PRONOSTICO' | 'SALIDAS' | 'TRAZA'
+export type Reporte =
+  | 'INGRESO'
+  | 'DESPACHO'
+  | 'INVENTARIO'
+  | 'PRONOSTICO'
+  | 'SALIDAS'
+  | 'TRAZA'
+  | 'MAESTRO'
 
 export const NOMBRE: Record<Reporte, string> = {
   INGRESO: 'Traslados vía NEST — ingreso',
@@ -14,6 +21,7 @@ export const NOMBRE: Record<Reporte, string> = {
   PRONOSTICO: 'Pronóstico de venta',
   SALIDAS: 'Salidas de planta',
   TRAZA: 'Trazabilidad de cajas por pallet',
+  MAESTRO: 'Maestro de materiales',
 }
 
 export type Donde = { kind: Reporte; hoja: string; cabecera: number }
@@ -35,6 +43,9 @@ const SEÑAS: [Reporte, string[]][] = [
   ['INGRESO', ['Pallet', 'Salida Mercancia']],
   ['TRAZA', ['Pallet Actual', 'Correlativo Caja']],
   ['PRONOSTICO', ['Pronóstico', 'Cantidad cajas Pallet']],
+  // El maestro no es de SAP, es de la empresa, pero entra por la misma puerta y se
+  // reconoce igual: por dos columnas que no tiene ningun otro archivo.
+  ['MAESTRO', ['DUN-14', 'Vida Anaquel']],
 ]
 
 /**

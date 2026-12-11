@@ -26,6 +26,26 @@ type Detalle = Record<string, number>
  *
  * La trazabilidad de cajas no se guarda: hoy no ata con nada, así que se lee para contarla.
  */
+/**
+ * El maestro de materiales. Va aparte de `cargarTanda` porque no se parte: seis tablas
+ * encadenadas —productos, empaques, códigos y estiba— que o entran todas o no entra ninguna.
+ * Un maestro a medio cargar deja productos sin empaque, y un producto sin empaque no se puede
+ * ni recibir.
+ *
+ * Y es del administrador: el DUN-14 y las cajas por pallet son los mismos en todas las
+ * bodegas, así que cambiarlos desde una se los cambia a las demás.
+ */
+export async function cargarMaestro(
+  datos: unknown,
+): Promise<{ ok: true; detalle: Detalle } | Fail> {
+  await requirePermission('maestros:editar')
+
+  const supabase = await createSupabaseServerClient()
+  const { data, error } = await supabase.rpc('cargar_maestro', { p_datos: datos as Json })
+  if (error) return fallo(error)
+  return { ok: true, detalle: (data ?? {}) as Detalle }
+}
+
 export async function cargarTanda(
   kind: Reporte,
   filas: unknown[],
