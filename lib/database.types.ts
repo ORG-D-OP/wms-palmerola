@@ -5992,6 +5992,7 @@ export type Database = {
         Args: { p_fecha: string; p_filas: Json }
         Returns: Json
       }
+      cargar_maestro: { Args: { p_datos: Json }; Returns: Json }
       cargar_pronostico: { Args: { p_filas: Json }; Returns: Json }
       cargar_salidas: {
         Args: { p_filas: Json; p_huellas?: Json }
