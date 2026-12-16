@@ -2,8 +2,10 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import {
+  ANDEN,
   andenMasCercano,
   ANDENES,
+  ANDENES_DIBUJADOS,
   BLOQUES,
   claveDePlanta,
   COLOR,
@@ -12,8 +14,10 @@ import {
   NAVE,
   OCUPACION,
   type Pilas,
+  type Marca,
   type Punto,
   rectangulo,
+  rectanguloDelAnden,
   ruta,
   tonoOcupada,
   ubicar,
@@ -105,13 +109,14 @@ function pintarEstatico(
   ctx.lineWidth = 1.5
   ctx.strokeRect(4, 4, NAVE.ancho * k - 8, NAVE.alto * k - 8)
 
-  ctx.fillStyle = COLOR.celeste
-  for (let i = 0; i < ANDENES.norte; i++) {
-    ctx.fillRect((4 + i * 6.7) * k, 1.4 * k, 5 * k, 1.9 * k)
-  }
-  ctx.fillStyle = COLOR.verde
-  for (let i = 0; i < ANDENES.sur; i++) {
-    ctx.fillRect((4 + i * 6.7) * k, (NAVE.alto - 3.3) * k, 5 * k, 1.9 * k)
+  // Cada puerta en el metro que le toca. Los dos lados arrancaban en el mismo margen, así que
+  // los diez del norte se apelotonaban a la izquierda y media franja quedaba vacía: parecía
+  // que el 15 estaba encima del 1, cuando el 15 es el que sigue al 14 dando la vuelta por la
+  // derecha. Ahora el sitio sale de `rectanguloDelAnden`, que es lo mismo que ya decía
+  // `sitioDelAnden` y el dibujo no miraba.
+  for (const a of ANDENES_DIBUJADOS) {
+    ctx.fillStyle = a.norte ? COLOR.celeste : COLOR.verde
+    ctx.fillRect(a.x * k, a.y * k, a.w * k, a.h * k)
   }
 
   for (const b of BLOQUES) {
@@ -160,7 +165,9 @@ function pintarEstatico(
   for (const b of BLOQUES) {
     const f = FRANJAS[b.franja]
     const centro = (b.x + b.ancho / 2) * k
-    if (b.tipo === 'rack') ctx.fillText(b.code, centro, (f.y - 1.4) * k)
+    // El código del rack iba también aquí, encima del bloque, y ya lo dice la pastilla del
+    // centro que pinta `etiquetas`: era la misma palabra dos veces. Quitarlo deja libre la
+    // línea de encima, que es donde van los números de carril.
     if (b.tipo === 'preparacion') ctx.fillText('Preparación', centro, (f.y + f.alto / 2) * k)
   }
   ctx.textAlign = 'left'
@@ -171,16 +178,138 @@ function pintarEstatico(
     —«el nueve»— y es lo único que la franja entera tiene en común. El oficio de cada andén
     lo lleva la base, y se ve en su pantalla.
   */
+  const ultimo = ANDENES.sur + ANDENES.norte
+  // El rótulo arranca donde arranca su franja, no en la esquina: la del norte empieza a media
+  // nave, y puesto a la izquierda señalaba a un trozo de pared donde no hay ninguna puerta.
+  const extremoDelNorte = rectanguloDelAnden(ultimo)
   ctx.fillText(
-    `Andenes ${ANDENES.primeroDelNorte}–${ANDENES.sur + ANDENES.norte}`,
-    4 * k,
+    `Andenes ${ANDENES.primeroDelNorte}–${ultimo}`,
+    (extremoDelNorte?.x ?? ANDEN.margen) * k,
     6.4 * k,
   )
-  ctx.fillText(`Andenes 1–${ANDENES.sur}`, 4 * k, (NAVE.alto - 4.6) * k)
+  ctx.fillText(`Andenes 1–${ANDENES.sur}`, ANDEN.margen * k, (NAVE.alto - 4.6) * k)
 }
 
-function etiquetas(ctx: CanvasRenderingContext2D, v: Vista) {
+/**
+ * Lo mínimo que puede medir una puerta en pantalla para ponerle el número.
+ *
+ * Medido en el teléfono: con el mapa encuadrado la puerta mide 16 px y los catorce números de
+ * la franja sur salen uno encima de otro. Con este tope el teléfono enseña el mapa limpio y
+ * los números aparecen en cuanto se acerca, que es cuando sirven; en computadora la puerta ya
+ * mide 25 px encuadrada, así que ahí se ven de entrada.
+ */
+const ANCHO_MINIMO_DEL_NUMERO = 18
+/** Lo que se le deja de aire a un número para no pegarlo al de al lado. */
+const AIRE_ENTRE_NUMEROS = 30
+/** Cada cuánto se numera, de menos a más. Se escoge el primero que quepa. */
+const PASOS = [1, 2, 5, 10, 20, 50]
+
+/**
+ * Cada cuántas columnas (o filas) se pone un número para que no se amontonen.
+ *
+ * El paso se decide con el acercamiento, no de una vez: numerar cada cinco siempre sale
+ * ilegible de lejos y escaso de cerca. De lejos no se numera nada, que es lo que mantiene el
+ * mapa limpio; al acercarse aparecen de veinte en veinte, luego de diez, y pegado a los
+ * cuadros, uno por uno.
+ */
+function pasoDeLaRegla(marcas: Marca[], escala: number): number | null {
+  const [primera, segunda] = marcas
+  if (!primera || !segunda) return null
+  const entreDos = Math.abs(segunda.pos - primera.pos) * escala
+  const paso = PASOS.find((p) => p * entreDos >= AIRE_ENTRE_NUMEROS)
+  // Si ni el paso más ancho cabe, la zona entera es un borrón: mejor ningún número.
+  return paso && paso < marcas.length ? paso : null
+}
+
+/** Los números que de verdad se pintan: los del paso, y siempre el primero y el último. */
+function marcasAPintar(marcas: Marca[], paso: number): Marca[] {
+  const ultimo = marcas[marcas.length - 1]
+  if (!ultimo) return []
+  const escogidas = marcas.filter((m) => (m.n - 1) % paso === 0)
+  // El penultimo escogido se quita si va a quedar pegado al ultimo, que siempre se pinta.
+  const anterior = escogidas[escogidas.length - 1]
+  const pegado = anterior !== undefined && anterior.n > ultimo.n - paso / 2
+  return [...(pegado ? escogidas.slice(0, -1) : escogidas), ultimo]
+}
+
+/**
+ * Un número de la regla: azul claro con un halo blanco, sin recuadro.
+ *
+ * El halo y no una pastilla: una pastilla por columna serían treinta y siete cajas blancas
+ * sobre el mapa, que es justo taparlo. El halo deja leer el número encima de lo que sea y
+ * desaparece en cuanto se deja de mirar.
+ */
+function numeroDeRegla(ctx: CanvasRenderingContext2D, texto: string, x: number, y: number) {
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'
+  ctx.lineWidth = 3
+  ctx.strokeText(texto, x, y)
+  ctx.fillStyle = 'rgba(44, 43, 143, 0.65)'
+  ctx.fillText(texto, x, y)
+}
+
+/**
+ * La regla de cada zona: el número de columna arriba y el de fila al lado.
+ *
+ * El código de una posición **es** su fila y su columna —`F6-025-11` es la columna 25, fila 11
+ * de F6; `R-ABA-L02-B03` es el carril 2, bahía 3—, así que con esto se lee un cuadro sin
+ * tocarlo. Van fuera de los cuadros, en el aire que queda entre zona y zona, para no tapar
+ * nada: arriba del bloque y a su izquierda, y a la derecha cuando a la izquierda ya no cabe.
+ */
+function regla(ctx: CanvasRenderingContext2D, v: Vista, ancho: number) {
+  ctx.font = '500 10px Inter, system-ui, sans-serif'
+  for (const b of BLOQUES) {
+    const f = FRANJAS[b.franja]
+    const arriba = f.y * v.escala + v.y
+    const abajo = (f.y + f.alto) * v.escala + v.y
+
+    const pasoCol = pasoDeLaRegla(b.reglas.columnas, v.escala)
+    if (pasoCol) {
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'bottom'
+      for (const m of marcasAPintar(b.reglas.columnas, pasoCol)) {
+        numeroDeRegla(ctx, String(m.n), m.pos * v.escala + v.x, arriba - 3)
+      }
+    }
+
+    const pasoFila = pasoDeLaRegla(b.reglas.filas, v.escala)
+    if (!pasoFila) continue
+    const izquierda = b.x * v.escala + v.x
+    const derecha = (b.x + b.ancho) * v.escala + v.x
+    // Las zonas de la izquierda nacen casi pegadas a la pared: ahí el número se saldría del
+    // lienzo, así que se pasa al otro costado del bloque, que también está fuera de los cuadros.
+    const cabeIzquierda = izquierda > AIRE_ENTRE_NUMEROS
+    if (!cabeIzquierda && derecha > ancho - AIRE_ENTRE_NUMEROS) continue
+    ctx.textAlign = cabeIzquierda ? 'right' : 'left'
+    ctx.textBaseline = 'middle'
+    const x = cabeIzquierda ? izquierda - 4 : derecha + 4
+    for (const m of marcasAPintar(b.reglas.filas, pasoFila)) {
+      const y = m.pos * v.escala + v.y
+      if (y < arriba - 2 || y > abajo + 2) continue
+      numeroDeRegla(ctx, String(m.n), x, y)
+    }
+  }
+}
+
+/** El número de cada andén, encima de su puerta, en cuanto la puerta da para leerlo. */
+function numerosDeAnden(ctx: CanvasRenderingContext2D, v: Vista) {
+  if (ANDEN.ancho * v.escala < ANCHO_MINIMO_DEL_NUMERO) return
+  ctx.font = '600 10px Inter, system-ui, sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  for (const a of ANDENES_DIBUJADOS) {
+    const x = (a.x + a.w / 2) * v.escala + v.x
+    const y = (a.y + a.h / 2) * v.escala + v.y
+    // Encima de la puerta, que va en color de marca: el blanco es lo único que se lee sobre
+    // el celeste y el verde sin ponerle un recuadro al lado.
+    ctx.fillStyle = COLOR.blanco
+    ctx.fillText(String(a.n), x, y + 1)
+  }
+}
+
+function etiquetas(ctx: CanvasRenderingContext2D, v: Vista, ancho: number) {
   ctx.save()
+  numerosDeAnden(ctx, v)
+  regla(ctx, v, ancho)
   ctx.font = '500 12px Inter, system-ui, sans-serif'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -448,7 +577,7 @@ export function WarehouseCanvas({
 
     const v = vistaRef.current
     ctx.drawImage(estatico, v.x, v.y, NAVE.ancho * v.escala, NAVE.alto * v.escala)
-    etiquetas(ctx, v)
+    etiquetas(ctx, v, w)
     guiado(ctx, v, faseRef.current, origen, destino)
   }, [origen, destino])
 

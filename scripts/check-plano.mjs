@@ -1,6 +1,9 @@
 import { bootDb, check } from './lib/boot-db.mjs'
 import { posicionEnPalabras } from '../lib/posiciones.ts'
 import {
+  ANDEN,
+  ANDENES,
+  ANDENES_DIBUJADOS,
   BLOQUES,
   cajas,
   claveDePlanta,
@@ -9,6 +12,7 @@ import {
   NAVE,
   PLANIMETRIA,
   RACK,
+  rectanguloDelAnden,
   ruta,
 } from '../lib/warehouse/plano.ts'
 
@@ -499,6 +503,132 @@ const atras = deRack.find((c) => c.endsWith('-P2'))
 check(
   atras !== undefined && posicionEnPalabras(atras).endsWith('al fondo'),
   'un P2 se dice «al fondo»',
+)
+
+// ---------------------------------------------------------------------------------------
+// Los andenes estan donde van, y cada uno lleva su numero
+// ---------------------------------------------------------------------------------------
+
+/*
+  El mapa dibujaba las dos franjas arrancando en el mismo margen, asi que los diez del norte
+  se apelotonaban en la mitad izquierda y media franja quedaba vacia: en pantalla parecia que
+  el 15 estaba encima del 1. El 15 es el que sigue al 14 dando la vuelta por la derecha, y eso
+  ya lo decia `sitioDelAnden`; el dibujo no lo miraba.
+*/
+
+const total = ANDENES.sur + ANDENES.norte
+check(
+  ANDENES_DIBUJADOS.length === total,
+  `se dibujan los ${total} andenes (son ${ANDENES_DIBUJADOS.length})`,
+)
+check(
+  rectanguloDelAnden(0) === null && rectanguloDelAnden(total + 1) === null,
+  'un numero de anden que no existe no devuelve rectangulo',
+)
+
+const norte = ANDENES_DIBUJADOS.filter((a) => a.norte)
+const sur = ANDENES_DIBUJADOS.filter((a) => !a.norte)
+check(
+  sur.length === ANDENES.sur && norte.length === ANDENES.norte,
+  `${ANDENES.sur} puertas al sur y ${ANDENES.norte} al norte`,
+)
+check(
+  sur[0].n === 1 && sur[sur.length - 1].n === ANDENES.sur,
+  'la franja sur va del 1 al 14, de izquierda a derecha',
+)
+
+const masALaDerechaDelNorte = norte.reduce((a, b) => (b.x > a.x ? b : a))
+const masALaIzquierdaDelNorte = norte.reduce((a, b) => (b.x < a.x ? b : a))
+check(
+  masALaDerechaDelNorte.n === ANDENES.primeroDelNorte,
+  `el ${ANDENES.primeroDelNorte} es el de la derecha del todo de su franja (es el ${masALaDerechaDelNorte.n})`,
+)
+check(
+  masALaIzquierdaDelNorte.n === total,
+  `y el ${total} el de la izquierda (es el ${masALaIzquierdaDelNorte.n})`,
+)
+
+const derechaDelSur = Math.max(...sur.map((a) => a.x + a.w))
+const derechaDelNorte = Math.max(...norte.map((a) => a.x + a.w))
+check(
+  Math.abs(derechaDelSur - derechaDelNorte) < 0.01,
+  `las dos franjas acaban en la misma linea de la derecha (${derechaDelSur.toFixed(1)} y ${derechaDelNorte.toFixed(1)} m)`,
+)
+check(
+  masALaIzquierdaDelNorte.x > sur[0].x + ANDEN.paso,
+  'y lo que sobra queda a la izquierda del norte, que es donde no hay puertas',
+)
+
+const dentro = ANDENES_DIBUJADOS.every(
+  (a) => a.x >= 0 && a.x + a.w <= NAVE.ancho && a.y >= 0 && a.y + a.h <= NAVE.alto,
+)
+check(dentro, 'ninguna puerta se sale de la nave')
+
+const pisadas = ANDENES_DIBUJADOS.filter((a) =>
+  ANDENES_DIBUJADOS.some(
+    (o) => o !== a && o.norte === a.norte && o.x < a.x + a.w && a.x < o.x + o.w,
+  ),
+)
+check(pisadas.length === 0, `ninguna puerta se encima con otra (${pisadas.length} encimadas)`)
+
+// ---------------------------------------------------------------------------------------
+// La regla no miente: el numero que pinta cae sobre el cuadro que lo lleva
+// ---------------------------------------------------------------------------------------
+
+/*
+  El codigo de una posicion **es** su fila y su columna: `F6-025-11` es la columna 25, fila 11
+  de F6, y `R-ABA-L02-B03` es el carril 2, bahia 3. La regla del mapa los saca de la misma
+  geometria que dibuja los cuadros, asi que lo que hay que fijar es que no se desfasen: el
+  numero 25 tiene que caer sobre la columna que los codigos llaman 025, no sobre la de al lado.
+*/
+
+const columnaYFila = (code) => {
+  const piso = code.match(/^F\d+-(\d+)-(\d+)$/)
+  if (piso) return { col: Number(piso[1]), fila: Number(piso[2]) }
+  const rack = code.match(/-L(\d+)-B(\d+)-P\d+$/)
+  return rack ? { col: Number(rack[1]), fila: Number(rack[2]) } : null
+}
+
+let desfasadas = []
+let sinMarca = []
+for (const b of BLOQUES) {
+  if (b.tipo === 'preparacion') continue
+  const porColumna = new Map(b.reglas.columnas.map((m) => [m.n, m.pos]))
+  const porFila = new Map(b.reglas.filas.map((m) => [m.n, m.pos]))
+  for (const c of b.celdas) {
+    const n = columnaYFila(c.code)
+    if (!n) continue
+    const x = porColumna.get(n.col)
+    const y = porFila.get(n.fila)
+    if (x === undefined || y === undefined) {
+      sinMarca.push(c.code)
+      continue
+    }
+    // En rack la marca de columna es el carril entero, que son dos huecos: basta con que caiga
+    // dentro del carril, y el carril son los dos cuadros juntos.
+    const holgura = b.tipo === 'rack' ? c.w : 0
+    if (x < c.x - holgura || x > c.x + c.w + holgura || y < c.y || y > c.y + c.h) {
+      desfasadas.push(c.code)
+    }
+  }
+}
+
+check(sinMarca.length === 0, `toda posicion tiene su numero de fila y columna (faltan ${sinMarca.length})`)
+check(
+  desfasadas.length === 0,
+  `el numero de la regla cae sobre su cuadro (${desfasadas.length} desfasadas${
+    desfasadas.length ? ': ' + desfasadas.slice(0, 3).join(', ') : ''
+  })`,
+)
+
+const piso = BLOQUES.filter((b) => b.tipo === 'piso')
+check(
+  piso.every((b) => b.reglas.columnas.every((m) => m.pos > b.x && m.pos < b.x + b.ancho)),
+  'los numeros de columna caen dentro del ancho de su zona',
+)
+check(
+  BLOQUES.every((b) => b.tipo === 'preparacion' || b.reglas.filas.length > 0),
+  'toda zona con cuadros tiene numeros de fila',
 )
 
 await db.close()

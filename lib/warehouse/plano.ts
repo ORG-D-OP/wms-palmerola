@@ -59,6 +59,14 @@ export function claveDePlanta(code: string): string {
   return code.replace(/-N\d+-/, '-')
 }
 
+/**
+ * Una marca de la regla: el número que lleva esa columna o esa fila, y en qué metro cae su
+ * centro. Es lo que deja leer el código de un cuadro sin tocarlo, porque el código **es** la
+ * fila y la columna: `F6-025-11` es la columna 25, fila 11 de F6, y `R-ABA-L02-B03` es el
+ * carril 2, bahía 3. Lo que faltaba era poder leerlos en el mapa.
+ */
+export type Marca = { n: number; pos: number }
+
 export type Bloque = {
   code: string
   tipo: 'piso' | 'rack' | 'preparacion'
@@ -68,6 +76,8 @@ export type Bloque = {
   celdas: Celda[]
   /** Solo en racks: cuántos niveles tiene cada posición de la planta. */
   niveles?: number
+  /** Dónde van los números de columna y de fila. Vacío en preparación, que no tiene cuadros. */
+  reglas: { columnas: Marca[]; filas: Marca[] }
 }
 
 type DefPiso = { code: string; franja: Franja; x: number; ancho: number; cols: number; filas: number }
@@ -149,6 +159,20 @@ function celdasPiso(b: DefPiso): Celda[] {
   return celdas
 }
 
+/** Dónde cae el centro de cada columna y de cada fila de un bloque de piso. */
+function reglasPiso(b: DefPiso): { columnas: Marca[]; filas: Marca[] } {
+  const f = FRANJAS[b.franja]
+  const pasoX = b.ancho / b.cols
+  const pasoY = f.alto / b.filas
+  return {
+    columnas: Array.from({ length: b.cols }, (_, c) => ({
+      n: c + 1,
+      pos: b.x + (c + 0.5) * pasoX,
+    })),
+    filas: Array.from({ length: b.filas }, (_, r) => ({ n: r + 1, pos: f.y + (r + 0.5) * pasoY })),
+  }
+}
+
 /**
  * Qué columna del módulo es el frente del carril `c`. El frente es la que da al pasillo, y
  * por eso no se puede numerar de corrido: en un módulo de en medio los dos carriles se dan la
@@ -160,11 +184,19 @@ function frenteALaIzquierda(m: Modulo, c: number, carriles: number) {
   return m.pared ? m.pared === 'derecha' : c < carriles / 2
 }
 
-function celdasRack(b: DefRack): { celdas: Celda[]; pasillos: [string, number][] } {
+function celdasRack(b: DefRack): {
+  celdas: Celda[]
+  pasillos: [string, number][]
+  reglas: { columnas: Marca[]; filas: Marca[] }
+} {
   const f = FRANJAS.racks
   const pasoY = f.alto / b.bahias
   const celdas: Celda[] = []
   const pasillos: [string, number][] = []
+  // En rack la columna es el **carril**, no el hueco: un carril son dos posiciones, una
+  // detrás de otra, y el código las separa con el `P1`/`P2`, no con la columna. Y la fila es
+  // la bahía, que se cuenta igual que en piso: de arriba abajo.
+  const columnas: Marca[] = []
   let x = b.x
   // Los carriles se numeran de corrido por toda la zona, igual que los genera la base.
   let carril = 0
@@ -190,6 +222,10 @@ function celdasRack(b: DefRack): { celdas: Celda[]; pasillos: [string, number][]
         `${b.code}-L${pad(carril, 2)}`,
         izquierda ? x - RACK.pasillo / 2 : x + m.ancho + RACK.pasillo / 2,
       ])
+      columnas.push({
+        n: carril,
+        pos: x + (c * FONDO_POR_CARRIL + FONDO_POR_CARRIL / 2) * pasoX,
+      })
       for (let p = 0; p < FONDO_POR_CARRIL; p++) {
         const columna = c * FONDO_POR_CARRIL + (izquierda ? p : FONDO_POR_CARRIL - 1 - p)
         for (let r = 0; r < b.bahias; r++) {
@@ -205,7 +241,17 @@ function celdasRack(b: DefRack): { celdas: Celda[]; pasillos: [string, number][]
     }
     x += m.ancho + RACK.pasillo
   }
-  return { celdas, pasillos }
+  return {
+    celdas,
+    pasillos,
+    reglas: {
+      columnas,
+      filas: Array.from({ length: b.bahias }, (_, r) => ({
+        n: r + 1,
+        pos: f.y + (r + 0.5) * pasoY,
+      })),
+    },
+  }
 }
 
 /** Los racks se recorren una sola vez: de ahí salen sus cuadros y sus pasillos. */
@@ -219,8 +265,9 @@ export const BLOQUES: Bloque[] = [
     x: b.x,
     ancho: b.ancho,
     celdas: celdasPiso(b),
+    reglas: reglasPiso(b),
   })),
-  ...RACK_DIBUJADO.map(({ def: b, celdas }) => ({
+  ...RACK_DIBUJADO.map(({ def: b, celdas, reglas }) => ({
     code: b.code,
     tipo: 'rack' as const,
     franja: 'racks' as const,
@@ -228,6 +275,7 @@ export const BLOQUES: Bloque[] = [
     x: b.x,
     ancho: b.modulos.reduce((a, m) => a + m.ancho, 0) + RACK.pasillo * (b.modulos.length - 1),
     celdas,
+    reglas,
   })),
   ...PREPARACION.map((b) => ({
     code: b.code,
@@ -236,6 +284,7 @@ export const BLOQUES: Bloque[] = [
     x: b.x,
     ancho: b.ancho,
     celdas: [],
+    reglas: { columnas: [], filas: [] },
   })),
 ]
 
@@ -252,6 +301,54 @@ export function sitioDelAnden(n: number): { norte: boolean; i: number } | null {
   if (n <= ANDENES.sur) return { norte: false, i: n }
   return { norte: true, i: ANDENES.sur + ANDENES.norte + 1 - n }
 }
+
+/**
+ * La puerta de un andén: ancho, paso entre una y la siguiente, y a qué altura de la nave va
+ * cada franja. Sale de la misma cadena de cotas que todo lo demás.
+ */
+export const ANDEN = {
+  ancho: 5,
+  paso: 6.7,
+  alto: 1.9,
+  /** Lo que separa la primera puerta de la esquina. En la franja sur ahí están las oficinas. */
+  margen: 4,
+  yNorte: 1.4,
+  ySur: NAVE.alto - 3.3,
+} as const
+
+/** Donde acaba la última puerta de la franja sur, que es la que llega más a la derecha. */
+const DERECHA_DE_LOS_ANDENES = ANDEN.margen + (ANDENES.sur - 1) * ANDEN.paso + ANDEN.ancho
+
+/**
+ * El rectángulo de un andén, en metros.
+ *
+ * **La franja norte va pegada a la derecha, no a la izquierda.** El mapa las dibujaba las dos
+ * arrancando en el mismo margen, así que los diez del norte se apelotonaban en la mitad
+ * izquierda y dejaban media nave vacía: en pantalla parecía que el 15 estaba sobre el 1,
+ * cuando el 15 es el que sigue al 14 dando la vuelta por la derecha. Lo decía ya
+ * `sitioDelAnden` —«el 15 es el de la derecha del todo»— y el dibujo no lo miraba.
+ *
+ * Las dos franjas acaban en la misma línea de la derecha; lo que sobra queda a la izquierda
+ * del norte, que es donde de verdad no hay puertas.
+ */
+export function rectanguloDelAnden(n: number) {
+  const sitio = sitioDelAnden(n)
+  if (!sitio) return null
+  const { norte, i } = sitio
+  const x = norte
+    ? DERECHA_DE_LOS_ANDENES - ANDEN.ancho - (ANDENES.norte - i) * ANDEN.paso
+    : ANDEN.margen + (i - 1) * ANDEN.paso
+  return { x, y: norte ? ANDEN.yNorte : ANDEN.ySur, w: ANDEN.ancho, h: ANDEN.alto, norte }
+}
+
+/** Los 24, de corrido, para dibujarlos de una pasada. */
+export const ANDENES_DIBUJADOS = Array.from(
+  { length: ANDENES.sur + ANDENES.norte },
+  (_, i) => i + 1,
+).flatMap((n) => {
+  const r = rectanguloDelAnden(n)
+  return r ? [{ n, ...r }] : []
+})
 
 export const COLOR = {
   azul: '#2c2b8f',
